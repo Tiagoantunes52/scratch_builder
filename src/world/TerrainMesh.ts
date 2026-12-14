@@ -21,6 +21,7 @@ export interface TerrainLayer {
  *   sand + seabed – beach and lagoon floor
  *   grass         – grassland
  *   soil          – jungle floor
+ *   bank          – mud and moss around the pond
  *   rock          – rocky highlands and steep slopes (projected from the
  *                   sides on cliffs, so strata stay horizontal)
  */
@@ -29,7 +30,13 @@ export interface TerrainTextures {
   seabed?: TerrainLayer;
   grass?: TerrainLayer;
   soil?: TerrainLayer;
+  bank?: TerrainLayer;
   rock?: TerrainLayer;
+}
+
+export interface TerrainOptions {
+  /** The freshwater pond: its banks get the `bank` layer. */
+  pond?: { x: number; z: number; radius: number };
 }
 
 const C = (hex: string) => new THREE.Color(hex);
@@ -51,12 +58,18 @@ function hash(ix: number, iz: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | null = null): { mesh: THREE.Mesh; uniforms: TerrainUniforms } {
+export function buildTerrainMesh(
+  hf: HeightField,
+  textures: TerrainTextures | null = null,
+  options: TerrainOptions = {},
+): { mesh: THREE.Mesh; uniforms: TerrainUniforms } {
   const n = hf.verts;
   const positions = new Float32Array(n * n * 3);
   let colors = new Float32Array(n * n * 3);
   // How much each photo layer covers each vertex: sand, rock, soil, grass.
   let layers = new Float32Array(n * n * 4);
+  // Muddy banks: the pond bowl and a few metres around it (already smooth, no blur needed).
+  const bank = new Float32Array(n * n);
   const c = new THREE.Color();
 
   for (let iz = 0; iz < n; iz++) {
@@ -75,6 +88,10 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
       const soil = biome === 'jungle' ? 1 - rock : 0;
       const grass = biome === 'grass' ? 1 - rock : 0;
       layers.set([sand, rock, soil, grass], i * 4);
+      if (options.pond) {
+        const d = Math.hypot(x - options.pond.x, z - options.pond.z);
+        bank[i] = 1 - smoothstep(options.pond.radius + 1.0, options.pond.radius + 3.6, d);
+      }
       switch (biome) {
         case 'deep':
           c.copy(PALETTE.seabed).lerp(PALETTE.deep, smoothstep(-2, -11, h));
@@ -171,6 +188,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geo.setAttribute('aLayers', new THREE.BufferAttribute(layers, 4));
+  geo.setAttribute('aBank', new THREE.BufferAttribute(bank, 1));
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
@@ -183,6 +201,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
   if (sandOn) defines.USE_SAND_TEX = '';
   if (t.grass) defines.USE_GRASS_TEX = '';
   if (t.soil) defines.USE_SOIL_TEX = '';
+  if (t.bank) defines.USE_BANK_TEX = '';
   if (t.rock) defines.USE_ROCK_TEX = '';
   mat.customProgramCacheKey = () => `terrain|${Object.keys(defines).join(',')}`;
   mat.onBeforeCompile = (shader) => {
@@ -201,11 +220,12 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
     }
     layerUniforms('Grass', t.grass);
     layerUniforms('Soil', t.soil);
+    layerUniforms('Bank', t.bank);
     layerUniforms('Rock', t.rock);
     shader.defines = { ...shader.defines, ...defines };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorld;\nvarying vec3 vTerrainNormalW;\nattribute vec4 aLayers;\nvarying vec4 vLayers;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvTerrainNormalW = normalize(mat3(modelMatrix) * objectNormal);\nvLayers = aLayers;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorld;\nvarying vec3 vTerrainNormalW;\nattribute vec4 aLayers;\nvarying vec4 vLayers;\nattribute float aBank;\nvarying float vBank;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvTerrainNormalW = normalize(mat3(modelMatrix) * objectNormal);\nvLayers = aLayers;\nvBank = aBank;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -214,6 +234,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
         varying vec3 vTerrainWorld;
         varying vec3 vTerrainNormalW;
         varying vec4 vLayers; // sand, rock, soil, grass
+        varying float vBank;
         #ifdef USE_SAND_TEX
           uniform sampler2D uSandMap;
           uniform sampler2D uSandNormal;
@@ -231,6 +252,11 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
           uniform sampler2D uSoilMap;
           uniform sampler2D uSoilNormal;
           uniform vec3 uSoilAvg;
+        #endif
+        #ifdef USE_BANK_TEX
+          uniform sampler2D uBankMap;
+          uniform sampler2D uBankNormal;
+          uniform vec3 uBankAvg;
         #endif
         #ifdef USE_ROCK_TEX
           uniform sampler2D uRockMap;
@@ -307,6 +333,16 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
             diffuseColor.rgb = mix(diffuseColor.rgb, soilColor, vLayers.z);
           }
         #endif
+        #ifdef USE_BANK_TEX
+          // Mud and moss (≈1.8 m tile) around the pond, mostly in its own colour.
+          vec2 bankUv = vTerrainWorld.xz * 0.55;
+          if (vBank > 0.01) {
+            vec3 bank = texture2D(uBankMap, bankUv).rgb;
+            float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / dot(uBankAvg, vec3(0.2126, 0.7152, 0.0722));
+            vec3 bankColor = mix(diffuseColor.rgb * clamp(bank / uBankAvg, 0.0, 2.0), bank * lum * 0.85, 0.75);
+            diffuseColor.rgb = mix(diffuseColor.rgb, bankColor, vBank);
+          }
+        #endif
         #ifdef USE_ROCK_TEX
           // Triplanar: project the rock from the side on cliffs (strata stay
           // horizontal) and from above on flatter ground.
@@ -366,6 +402,12 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
           if (vLayers.z > 0.01) {
             vec3 pw = terrainPerturb(terrainN, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), terrainNormalSample(uSoilNormal, soilUv));
             normal = normalize(mix(normal, normalize((viewMatrix * vec4(pw, 0.0)).xyz), vLayers.z));
+          }
+        #endif
+        #ifdef USE_BANK_TEX
+          if (vBank > 0.01) {
+            vec3 pw = terrainPerturb(terrainN, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), terrainNormalSample(uBankNormal, bankUv));
+            normal = normalize(mix(normal, normalize((viewMatrix * vec4(pw, 0.0)).xyz), vBank));
           }
         #endif
         #ifdef USE_ROCK_TEX

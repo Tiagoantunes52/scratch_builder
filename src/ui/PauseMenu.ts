@@ -30,6 +30,7 @@ export class PauseMenu implements UIPanel {
   constructor(
     private game: GameControls,
     private requestClose: () => void,
+    openCredits: () => void,
   ) {
     this.savedNote = h('span', { class: 'muted small' }, '');
     // Two-step confirm instead of window.confirm (blocked in some embeds).
@@ -69,6 +70,7 @@ export class PauseMenu implements UIPanel {
             },
             'Save game',
           ),
+          h('button', { class: 'btn', onclick: openCredits }, 'Credits'),
           this.newGameButton,
           this.savedNote,
         ),

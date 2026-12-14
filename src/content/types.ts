@@ -98,6 +98,13 @@ export interface NodeDef {
   name: string;
   /** Key in the model library (world/models). */
   model: string;
+  /**
+   * Several looks for one resource, for variety: each node picks one of these
+   * model keys, more often the heavier `weight` (default 1). The pick depends
+   * only on the node's position, so it never changes. A key with no model
+   * falls back to `model`.
+   */
+  models?: Array<{ model: string; weight?: number }>;
   /** Key in the node renderer registry. Defaults to 'instanced'. */
   renderer?: string;
   /** Index 0 is bound to the primary key (E), index 1 to the secondary key (Q). */

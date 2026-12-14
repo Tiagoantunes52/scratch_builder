@@ -7,6 +7,50 @@
       ],
       "lods": 2
     },
+    "small_tree": {
+      "url": "models/small_tree.glb",
+      "variants": [
+        "small_tree"
+      ],
+      "lods": 2
+    },
+    "coconut_palm": {
+      "url": "models/coconut_palm.glb",
+      "variants": [
+        "coconut_palm"
+      ],
+      "lods": 2
+    },
+    "pond_grass": {
+      "url": "models/pond_grass.glb",
+      "variants": [
+        "tuft_small",
+        "tuft_dense"
+      ],
+      "lods": 1
+    },
+    "pond_shrub": {
+      "url": "models/pond_shrub.glb",
+      "variants": [
+        "shrub_a",
+        "shrub_b"
+      ],
+      "lods": 2
+    },
+    "quartz_stone": {
+      "url": "models/quartz_stone.glb",
+      "variants": [
+        "quartz_stone"
+      ],
+      "lods": 2
+    },
+    "beach_rock": {
+      "url": "models/beach_rock.glb",
+      "variants": [
+        "beach_rock"
+      ],
+      "lods": 1
+    },
     "anthurium": {
       "url": "models/anthurium.glb",
       "variants": [
@@ -111,11 +155,139 @@
         0.2146,
         0.7561
       ]
+    },
+    "bank_color": {
+      "url": "textures/bank_color.webp",
+      "average": [
+        0.1097,
+        0.0651,
+        0.0204
+      ]
+    },
+    "bank_normal": {
+      "url": "textures/bank_normal.webp",
+      "average": [
+        0.2125,
+        0.2078,
+        0.9496
+      ]
     }
   },
   "environment": {
     "url": "env/environment.hdr",
     "sunAzimuth": 0.6289,
     "sunElevation": 0.8253
-  }
+  },
+  "credits": [
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Island Tree 03",
+      "url": "https://polyhaven.com/a/island_tree_03",
+      "usedFor": "Hardwood trees"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Tree Small 02",
+      "url": "https://polyhaven.com/a/tree_small_02",
+      "usedFor": "Hardwood trees"
+    },
+    {
+      "title": "Coconut Palm (Cocos nucifera)",
+      "author": "Peak and Tower",
+      "source": "Flora library",
+      "licence": "CC BY",
+      "usedFor": "Palm trees",
+      "changes": "Crown and stem merged, simplified into two levels of detail, textures resized and recompressed."
+    },
+    {
+      "title": "Low Poly Tree Scene Free",
+      "author": "Nicholas 3D",
+      "source": "Fab",
+      "url": "https://www.fab.com/listings/38e872cc-bb49-4f70-b063-68bc92bbb57e",
+      "licence": "licence to check",
+      "usedFor": "Reeds, shrubs and muddy banks around the pond",
+      "changes": "Grass tufts, two trees and the ground texture taken out of the scene; textures resized and recompressed."
+    },
+    {
+      "source": "Quixel Megascans on Fab",
+      "url": "https://www.fab.com",
+      "licence": "Fab Standard License",
+      "title": "Historic Gemstone Mineral Quartz Stone Hard 02",
+      "usedFor": "Flint outcrops"
+    },
+    {
+      "source": "Quixel Megascans on Fab",
+      "url": "https://www.fab.com",
+      "licence": "Fab Standard License",
+      "title": "Beach Rock",
+      "usedFor": "Rocks around the pond"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Anthurium Botany 01",
+      "url": "https://polyhaven.com/a/anthurium_botany_01",
+      "usedFor": "Jungle undergrowth"
+    },
+    {
+      "title": "Cordyline indivisa",
+      "author": "Katerina Bondarenko",
+      "source": "Fab",
+      "url": "https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757",
+      "licence": "CC BY",
+      "usedFor": "Cabbage trees",
+      "changes": "Converted from FBX, simplified into two levels of detail, textures resized and recompressed."
+    },
+    {
+      "title": "Free Game Ready Palm",
+      "source": "source to fill in",
+      "licence": "licence to check",
+      "usedFor": "Palm trees (fan palms)",
+      "changes": "Converted from FBX, trunk simplified, textures recompressed."
+    },
+    {
+      "source": "Quixel Megascans on Fab",
+      "url": "https://www.fab.com",
+      "licence": "Fab Standard License",
+      "title": "Thai Rippled Sand",
+      "usedFor": "Beach sand"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Aerial Beach 01",
+      "url": "https://polyhaven.com/a/aerial_beach_01",
+      "usedFor": "Wet sand and lagoon floor"
+    },
+    {
+      "source": "Quixel Megascans on Fab",
+      "url": "https://www.fab.com",
+      "licence": "Fab Standard License",
+      "title": "Layered Rock Cliff",
+      "usedFor": "Rocky highlands and cliffs"
+    },
+    {
+      "source": "Quixel Megascans on Fab",
+      "url": "https://www.fab.com",
+      "licence": "Fab Standard License",
+      "title": "Soil Cracked",
+      "usedFor": "Jungle floor"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Leafy Grass",
+      "url": "https://polyhaven.com/a/leafy_grass",
+      "usedFor": "Grassland"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Quarry 02 (HDR)",
+      "url": "https://polyhaven.com/a/quarry_02",
+      "usedFor": "Daytime lighting"
+    }
+  ]
 }

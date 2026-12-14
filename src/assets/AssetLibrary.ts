@@ -6,11 +6,25 @@ import { applyPropShader } from '../world/materials';
 import type { Model } from '../world/models/registry';
 
 /** Shape of public/assets/assets.json, written by scripts/build-assets.mjs. */
+/** Who made an asset and under which licence (from scripts/build-assets.mjs). */
+export interface AssetCredit {
+  title: string;
+  author?: string;
+  source: string;
+  url?: string;
+  licence: string;
+  usedFor: string;
+  /** How the asset was modified (CC BY asks for this). */
+  changes?: string;
+}
+
 export interface AssetManifest {
   models: Record<string, { url: string; variants: string[]; lods: number }>;
   textures: Record<string, { url: string; average: [number, number, number] }>;
   /** HDR image used for image-based lighting, with where its sun is. */
   environment?: { url: string; sunAzimuth: number; sunElevation: number } | null;
+  /** One entry per asset in use. */
+  credits?: AssetCredit[];
 }
 
 export interface EnvironmentAsset {
@@ -122,6 +136,11 @@ export class AssetLibrary {
         }
       }),
     );
+  }
+
+  /** Credits for the art in use (empty when running on placeholder art). */
+  credits(): AssetCredit[] {
+    return this.manifest.credits ?? [];
   }
 
   texture(key: string): THREE.Texture | undefined {

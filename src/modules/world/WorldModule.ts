@@ -5,8 +5,7 @@ import type { HeightField } from '../../world/HeightField';
 import { InstancedLayer } from '../../world/InstancedLayer';
 import { generateIsland, type DecorKind, type DecorPlacement, type IslandData } from '../../world/IslandGenerator';
 import { LightPool } from '../../world/LightPool';
-import { propMaterial, sharedUniforms } from '../../world/materials';
-import { getNatureModel } from '../../world/models/nature';
+import { sharedUniforms } from '../../world/materials';
 import { getModel, hasModel } from '../../world/models/registry';
 import { PhysicsWorld } from '../../world/Physics';
 import { DayNightRig } from '../../world/Sky';
@@ -23,6 +22,9 @@ const DECOR: Record<DecorKind, { sway: number; drawDistance: number; shadow?: bo
   pebble: { sway: 0, drawDistance: 60 },
   // Real plant scans when loaded; ferns stand in for them otherwise.
   anthurium: { sway: 0.6, drawDistance: 80, fallback: 'fern' },
+  // Around the pond (see placePondDecor).
+  reed: { sway: 1.6, drawDistance: 70, fallback: 'grass' },
+  shrub: { sway: 0.5, drawDistance: 150, shadow: true, fallback: 'bush' },
 };
 
 /** Generates the island and owns terrain, water, sky, lighting and physics. */
@@ -54,7 +56,7 @@ export class WorldModule implements GameModule, WorldService {
     const hf = this.island.heightfield;
     this.physics = new PhysicsWorld(hf);
 
-    const terrain = buildTerrainMesh(hf, this.terrainTextures(ctx));
+    const terrain = buildTerrainMesh(hf, this.terrainTextures(ctx), { pond: this.island.spring });
     this.terrainUniforms = terrain.uniforms;
     scene.add(terrain.mesh);
 
@@ -102,21 +104,25 @@ export class WorldModule implements GameModule, WorldService {
   private addSpringRocks(scene: THREE.Scene) {
     const { spring } = this.island;
     const hf = this.island.heightfield;
-    const count = 16;
-    const mesh = new THREE.InstancedMesh(getNatureModel('stone'), propMaterial(0), count);
+    // A loose, uneven ring: reeds fill the gaps (see placePondDecor).
+    const count = 10;
+    // Decoration only (nothing to gather): the beach rock scan when loaded, else the placeholder stone.
+    const meshes = getModel('pond_rock', 0, 'stone').lods[0].parts.map((p) => new THREE.InstancedMesh(p.geometry, p.material, count));
     const m = new THREE.Matrix4();
     for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2;
-      const r = spring.radius + 0.9 + Math.sin(i * 7.1) * 0.3;
+      const a = (i / count) * Math.PI * 2 + Math.sin(i * 5.3) * 0.25;
+      const r = spring.radius + 0.7 + Math.sin(i * 7.1) * 0.5;
       const x = spring.x + Math.cos(a) * r;
       const z = spring.z + Math.sin(a) * r;
       const s = 2.2 + Math.abs(Math.sin(i * 3.3)) * 1.4;
       m.compose(new THREE.Vector3(x, hf.heightAt(x, z) - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a * 3, 0)), new THREE.Vector3(s, s, s));
-      mesh.setMatrixAt(i, m);
+      for (const mesh of meshes) mesh.setMatrixAt(i, m);
     }
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
+    for (const mesh of meshes) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+    }
   }
 
   /** Photo layers for the terrain; any that didn't load are simply left out. */
@@ -137,6 +143,7 @@ export class WorldModule implements GameModule, WorldService {
       seabed: layer('seabed'),
       grass: layer('grass'),
       soil: layer('soil'),
+      bank: layer('bank'),
       rock: layer('rock'),
     };
     return Object.values(textures).some(Boolean) ? textures : null;

@@ -13,7 +13,7 @@ export interface NodePlacement {
   scale: number;
 }
 
-export type DecorKind = 'grass' | 'fern' | 'flower' | 'shell' | 'pebble' | 'anthurium';
+export type DecorKind = 'grass' | 'fern' | 'flower' | 'shell' | 'pebble' | 'anthurium' | 'reed' | 'shrub';
 
 export interface DecorPlacement {
   kind: DecorKind;
@@ -354,5 +354,39 @@ function placeDecor(hf: HeightField, rng: Rng, spring: { x: number; z: number; r
       placed++;
     }
   }
+  placePondDecor(hf, rng, spring, out);
   return out;
+}
+
+/**
+ * Reeds crowding the water's edge (thickest right at the waterline) and a few
+ * small trees a little further back. The side with the drinking spot stays
+ * clear so the player can reach it.
+ */
+function placePondDecor(hf: HeightField, rng: Rng, spring: { x: number; z: number; radius: number }, out: DecorPlacement[]) {
+  const drinkX = spring.x + spring.radius + 0.6;
+  const nearDrink = (x: number, z: number, r: number) => Math.hypot(x - drinkX, z - spring.z) < r;
+  for (let i = 0; i < 240; i++) {
+    const a = rng() * Math.PI * 2;
+    const d = spring.radius - 0.5 + 3.3 * Math.pow(rng(), 1.8);
+    const x = spring.x + Math.cos(a) * d;
+    const z = spring.z + Math.sin(a) * d;
+    const rot = rng() * Math.PI * 2;
+    const scale = 0.8 + rng() * 0.7;
+    const variant = rng() < 0.45 ? 0 : 1;
+    if (nearDrink(x, z, 1.6)) continue;
+    out.push({ kind: 'reed', variant, x, y: hf.heightAt(x, z), z, rot, scale });
+  }
+  const shrubs = 7;
+  for (let i = 0; i < shrubs; i++) {
+    const a = ((i + 0.5) / shrubs) * Math.PI * 2 + (rng() - 0.5) * 0.5;
+    const d = spring.radius + 2.6 + rng() * 3.4;
+    const x = spring.x + Math.cos(a) * d;
+    const z = spring.z + Math.sin(a) * d;
+    const rot = rng() * Math.PI * 2;
+    const scale = 0.8 + rng() * 0.45;
+    const variant = rng() < 0.5 ? 0 : 1;
+    if (nearDrink(x, z, 3)) continue;
+    out.push({ kind: 'shrub', variant, x, y: hf.heightAt(x, z), z, rot, scale });
+  }
 }

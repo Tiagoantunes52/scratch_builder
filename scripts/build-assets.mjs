@@ -12,7 +12,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { Document, NodeIO } from '@gltf-transform/core';
+import { Document, getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
@@ -30,6 +30,16 @@ const OUT = 'public/assets';
  *              (keys match material or FBX part names; `default` otherwise).
  *   error    – how far simplification may move the surface (relative).
  *
+ * flatten   – the model is split over several nodes (e.g. crown and stem):
+ *             bake their transforms and treat them as one model.
+ * transform – a 4×4 matrix (column-major) applied to the whole model, e.g.
+ *             rotateX(90, 0.01) for a file that is Z-up and in centimetres.
+ * extract   – take named objects out of a bigger scene: { variant: 'Node name' }.
+ *             Each becomes a variant standing at its own origin; the rest of
+ *             the scene is dropped.
+ * keepAlpha – keep the source's alpha-tested materials (otherwise only
+ *             `foliageMatch` materials are; the rest become opaque).
+ *
  * fbx: the source is an FBX file with separate texture images.
  *   parts     – FBX mesh name (or name prefix) → [part, material]. Part names
  *               can key `ratio` above; several parts can share a material.
@@ -38,6 +48,77 @@ const OUT = 'public/assets';
  *               `cutout` for alpha-tested leaves, and `roughness`.
  *   unitScale – to metres (3ds Max files are usually in centimetres).
  */
+/**
+ * Who made each asset and under which licence. Every asset below points to
+ * one of these. The build writes them to assets.json (the game's Credits page
+ * lists the ones in use) and generates public/assets/CREDITS.md.
+ * `changes` is required for CC BY: say how the asset was modified.
+ */
+const POLY_HAVEN = { source: 'Poly Haven', licence: 'CC0' };
+const MEGASCANS = { source: 'Quixel Megascans on Fab', url: 'https://www.fab.com', licence: 'Fab Standard License' };
+const CREDITS = {
+  islandTree: { ...POLY_HAVEN, title: 'Island Tree 03', url: 'https://polyhaven.com/a/island_tree_03', usedFor: 'Hardwood trees' },
+  smallTree: { ...POLY_HAVEN, title: 'Tree Small 02', url: 'https://polyhaven.com/a/tree_small_02', usedFor: 'Hardwood trees' },
+  anthurium: { ...POLY_HAVEN, title: 'Anthurium Botany 01', url: 'https://polyhaven.com/a/anthurium_botany_01', usedFor: 'Jungle undergrowth' },
+  coconutPalm: {
+    title: 'Coconut Palm (Cocos nucifera)',
+    author: 'Peak and Tower',
+    source: 'Flora library',
+    licence: 'CC BY',
+    usedFor: 'Palm trees',
+    changes: 'Crown and stem merged, simplified into two levels of detail, textures resized and recompressed.',
+  },
+  fanPalm: {
+    // Author unknown so far: add `author` once known.
+    title: 'Free Game Ready Palm',
+    source: 'source to fill in',
+    licence: 'licence to check',
+    usedFor: 'Palm trees (fan palms)',
+    changes: 'Converted from FBX, trunk simplified, textures recompressed.',
+  },
+  cordyline: {
+    title: 'Cordyline indivisa',
+    author: 'Katerina Bondarenko',
+    source: 'Fab',
+    url: 'https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757',
+    licence: 'CC BY',
+    usedFor: 'Cabbage trees',
+    changes: 'Converted from FBX, simplified into two levels of detail, textures resized and recompressed.',
+  },
+  sand: { ...MEGASCANS, title: 'Thai Rippled Sand', usedFor: 'Beach sand' },
+  aerialBeach: { ...POLY_HAVEN, title: 'Aerial Beach 01', url: 'https://polyhaven.com/a/aerial_beach_01', usedFor: 'Wet sand and lagoon floor' },
+  leafyGrass: { ...POLY_HAVEN, title: 'Leafy Grass', url: 'https://polyhaven.com/a/leafy_grass', usedFor: 'Grassland' },
+  soil: { ...MEGASCANS, title: 'Soil Cracked', usedFor: 'Jungle floor' },
+  rock: { ...MEGASCANS, title: 'Layered Rock Cliff', usedFor: 'Rocky highlands and cliffs' },
+  quarry: { ...POLY_HAVEN, title: 'Quarry 02 (HDR)', url: 'https://polyhaven.com/a/quarry_02', usedFor: 'Daytime lighting' },
+  quartzStone: { ...MEGASCANS, title: 'Historic Gemstone Mineral Quartz Stone Hard 02', usedFor: 'Flint outcrops' },
+  beachRock: { ...MEGASCANS, title: 'Beach Rock', usedFor: 'Rocks around the pond' },
+  pondScene: {
+    title: 'Low Poly Tree Scene Free',
+    author: 'Nicholas 3D',
+    source: 'Fab',
+    url: 'https://www.fab.com/listings/38e872cc-bb49-4f70-b063-68bc92bbb57e',
+    licence: 'licence to check',
+    usedFor: 'Reeds, shrubs and muddy banks around the pond',
+    changes: 'Grass tufts, two trees and the ground texture taken out of the scene; textures resized and recompressed.',
+  },
+};
+
+/** Rotation about X (degrees) and a uniform scale, as a column-major 4×4 matrix. */
+function rotateX(degrees, scale = 1) {
+  const a = (degrees * Math.PI) / 180;
+  const c = Math.cos(a) * scale;
+  const s = Math.sin(a) * scale;
+  return [scale, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1];
+}
+
+/** a × b for column-major 4×4 matrices. */
+function mat4Mul(a, b) {
+  const out = new Array(16).fill(0);
+  for (let col = 0; col < 4; col++) for (let row = 0; row < 4; row++) for (let k = 0; k < 4; k++) out[col * 4 + row] += a[k * 4 + row] * b[col * 4 + k];
+  return out;
+}
+
 const CORDYLINE_ATLAS = {
   color: 'texturesfree/TexturesFREE/CordylineFREE_BaseColor.png',
   opacity: 'texturesfree/TexturesFREE/CordylineFREE_Opacity.png',
@@ -48,6 +129,7 @@ const MODELS = [
   {
     name: 'island_tree',
     src: 'island_tree_03_4k.gltf/island_tree_03_4k.gltf',
+    credit: CREDITS.islandTree,
     textureSize: 1024,
     foliageMatch: /leaves/i,
     // The scan includes a patch of sand under the roots; the game has its own ground.
@@ -58,8 +140,81 @@ const MODELS = [
     ],
   },
   {
+    // Poly Haven "Tree Small 02" (≈4.5 m): the jungle's second tree, same treatment.
+    name: 'small_tree',
+    src: 'tree_small_02_1k.gltf/tree_small_02_1k.gltf',
+    credit: CREDITS.smallTree,
+    textureSize: 1024,
+    foliageMatch: /leaves/i,
+    lods: [
+      { foliage: { keep: 0.16, scale: 1.85 }, ratio: { default: 0.15, branches: 0.004 }, error: 0.02 },
+      { foliage: { keep: 0.012, scale: 4.6 }, ratio: { default: 0.02, branches: 0.0005 }, error: 0.1 },
+    ],
+  },
+  {
+    // "Flora" coconut palm (Cocos nucifera, ≈12 m), split into crown and stem nodes.
+    // The leaflet shapes are geometry (3,000 leaflet strips), so the crown is simplified, not carded.
+    name: 'coconut_palm',
+    src: 'flora_coconut_v1_0_2_gltf/cocos_nucifera_mature.gltf',
+    credit: CREDITS.coconutPalm,
+    textureSize: 1024,
+    flatten: true,
+    keepAlpha: true,
+    lods: [
+      { ratio: { default: 0.03, stem: 0.3 }, error: 0.01 },
+      { ratio: { default: 0.006, stem: 0.06 }, error: 0.05 },
+    ],
+  },
+  {
+    // From "Low Poly Tree Scene Free" (a pond diorama): its two grass tufts, used as reeds.
+    name: 'pond_grass',
+    src: 'low_poly_tree_scene_free_gltf/scene.gltf',
+    credit: CREDITS.pondScene,
+    textureSize: 1024,
+    keepAlpha: true,
+    extract: { tuft_small: 'Grass_B_Low_Small_1', tuft_dense: 'Grass_B_Low_Dense_2' },
+    lods: [{ ratio: { default: 1 }, error: 0 }],
+  },
+  {
+    // The same scene's two small willow-like trees (the unplaced originals).
+    name: 'pond_shrub',
+    src: 'low_poly_tree_scene_free_gltf/scene.gltf',
+    credit: CREDITS.pondScene,
+    textureSize: 512, // small trees: 512 px is plenty
+    keepAlpha: true,
+    extract: { shrub_a: 'Bark.001_2669', shrub_b: 'Bark_2671' },
+    lods: [
+      { ratio: { default: 1, bark: 0.5 }, error: 0.004 },
+      { ratio: { default: 0.3, bark: 0.1 }, error: 0.08 },
+    ],
+  },
+  {
+    // Megascans "Quartz Stone" (≈20 cm, scaled up to a ≈2 m flint outcrop in bindings.ts).
+    // The file is Z-up and in centimetres, resting on its +Z side.
+    name: 'quartz_stone',
+    src: 'historic_gemstone_mineral_quartz_stone_hard_02_wlrmech_ue_mid/SM_wlrmech_tier_2.gltf',
+    credit: CREDITS.quartzStone,
+    textureSize: 1024,
+    transform: rotateX(90, 0.01),
+    lods: [
+      { ratio: { default: 0.25 }, error: 0.01 },
+      { ratio: { default: 0.04 }, error: 0.05 },
+    ],
+  },
+  {
+    // Megascans "Beach Rock" (≈40 cm): the decorative rocks around the pond.
+    // Its node carries the Z-up fix and centimetre scale, so bake it (flatten).
+    name: 'beach_rock',
+    src: 'beach_rock_wenoccks_ue_mid/wenoccks_tier_2.gltf',
+    credit: CREDITS.beachRock,
+    textureSize: 1024,
+    flatten: true,
+    lods: [{ ratio: { default: 0.6 }, error: 0.005 }],
+  },
+  {
     name: 'anthurium',
     src: 'anthurium_botany_01_4k.gltf/anthurium_botany_01_4k.gltf',
+    credit: CREDITS.anthurium,
     textureSize: 1024,
     // Each node in the file is a separate plant; keep the three fullest.
     variants: ['anthurium_botany_01_a', 'anthurium_botany_01_b', 'anthurium_botany_01_c'],
@@ -69,6 +224,7 @@ const MODELS = [
     // "Cordyline indivisa" by Katerina Bondarenko (Fab): the cabbage tree.
     name: 'cordyline',
     src: 'cordylinefree.fbx',
+    credit: CREDITS.cordyline,
     textureSize: 1024,
     fbx: {
       unitScale: 0.01,
@@ -88,6 +244,7 @@ const MODELS = [
     // "Free game ready palm" (FBX): a fan palm, already light (≈3,400 triangles).
     name: 'fan_palm',
     src: 'free-game-ready-palm/source/Palm.fbx',
+    credit: CREDITS.fanPalm,
     textureSize: 1024,
     fbx: {
       // The file is ≈41 m tall in its own units; this makes an ≈8 m palm.
@@ -115,7 +272,7 @@ const MODELS = [
  * HDR environment (Poly Haven .hdr): lights and reflects the scene by day.
  * Downsampled, since lighting needs far less detail than a visible sky.
  */
-const ENVIRONMENT = { name: 'environment', src: 'quarry_02_2k.hdr', width: 1024 };
+const ENVIRONMENT = { name: 'environment', src: 'quarry_02_2k.hdr', width: 1024, credit: CREDITS.quarry };
 
 /**
  * Normal maps must be OpenGL-style (green = up), which is what Poly Haven and
@@ -124,26 +281,35 @@ const ENVIRONMENT = { name: 'environment', src: 'quarry_02_2k.hdr', width: 1024 
  */
 const TEXTURES = [
   // Megascans "Thai Rippled Sand" (2 m scan): dry beach.
-  { name: 'sand_color', src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_B.png', size: 2048 },
-  { name: 'sand_normal', src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_N.png', size: 2048 },
+  { name: 'sand_color', credit: CREDITS.sand, src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_B.png', size: 2048 },
+  { name: 'sand_normal', credit: CREDITS.sand, src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_N.png', size: 2048 },
   // Poly Haven "Aerial Beach 01": wet sand and the lagoon floor.
-  { name: 'seabed_color', src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_diff_4k.jpg', size: 1024 },
-  { name: 'seabed_normal', src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_nor_gl_4k.jpg', size: 1024 },
+  { name: 'seabed_color', credit: CREDITS.aerialBeach, src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_diff_4k.jpg', size: 1024 },
+  { name: 'seabed_normal', credit: CREDITS.aerialBeach, src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_nor_gl_4k.jpg', size: 1024 },
   // Megascans "Layered Rock Cliff" (2 m scan, strata run left to right): rocky highlands and cliffs.
-  { name: 'rock_color', src: 'layered_rock_cliff_thfkchjs_2k/Layered_Rock_Cliff_thfkchjs_2K_BaseColor.jpg', size: 2048 },
-  { name: 'rock_normal', src: 'layered_rock_cliff_thfkchjs_2k/Layered_Rock_Cliff_thfkchjs_2K_Normal.jpg', size: 1024 },
+  { name: 'rock_color', credit: CREDITS.rock, src: 'layered_rock_cliff_thfkchjs_2k/Layered_Rock_Cliff_thfkchjs_2K_BaseColor.jpg', size: 2048 },
+  { name: 'rock_normal', credit: CREDITS.rock, src: 'layered_rock_cliff_thfkchjs_2k/Layered_Rock_Cliff_thfkchjs_2K_Normal.jpg', size: 1024 },
   // Megascans "Soil Cracked" (0.9 m scan with small sprouts): jungle floor.
-  { name: 'soil_color', src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_BaseColor.jpg', size: 1024 },
-  { name: 'soil_normal', src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_Normal.jpg', size: 1024 },
+  { name: 'soil_color', credit: CREDITS.soil, src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_BaseColor.jpg', size: 1024 },
+  { name: 'soil_normal', credit: CREDITS.soil, src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_Normal.jpg', size: 1024 },
   // Poly Haven "Leafy Grass" (2 m): grassland.
-  { name: 'grass_color', src: 'leafy_grass_2k.gltf/textures/leafy_grass_diff_2k.jpg', size: 1024 },
-  { name: 'grass_normal', src: 'leafy_grass_2k.gltf/textures/leafy_grass_nor_gl_2k.jpg', size: 1024 },
+  { name: 'grass_color', credit: CREDITS.leafyGrass, src: 'leafy_grass_2k.gltf/textures/leafy_grass_diff_2k.jpg', size: 1024 },
+  { name: 'grass_normal', credit: CREDITS.leafyGrass, src: 'leafy_grass_2k.gltf/textures/leafy_grass_nor_gl_2k.jpg', size: 1024 },
+  // The pond scene's ground (mud and moss, ≈1.8 m per tile): the pond's banks.
+  { name: 'bank_color', credit: CREDITS.pondScene, src: 'low_poly_tree_scene_free_gltf/textures/material_baseColor.png', size: 1024 },
+  { name: 'bank_normal', credit: CREDITS.pondScene, src: 'low_poly_tree_scene_free_gltf/textures/material_normal.png', size: 1024 },
 ];
 
 // ---------------------------------------------------------------------------
 
 /** Written to public/assets/assets.json so the game knows what exists. */
-const manifest = { models: {}, textures: {}, environment: null };
+const manifest = { models: {}, textures: {}, environment: null, credits: [] };
+
+/** Record an asset's credit (once per credit, in build order). */
+function credit(c) {
+  if (!c) return;
+  if (!manifest.credits.some((x) => x.title === c.title)) manifest.credits.push({ ...c });
+}
 
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
@@ -332,6 +498,35 @@ function simplify(m, ratio, error) {
   return { ...m, idx };
 }
 
+/** Bake a node's world matrix (column-major 4×4) into a primitive's data. */
+function transformPrim(m, e) {
+  const pos = new Float32Array(m.pos.length);
+  for (let i = 0; i < pos.length; i += 3) {
+    const [x, y, z] = [m.pos[i], m.pos[i + 1], m.pos[i + 2]];
+    pos[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
+    pos[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+    pos[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+  }
+  let nor = null;
+  if (m.nor) {
+    // Normals use the inverse transpose of the 3×3 part (cofactor matrix; scale doesn't matter, we renormalise).
+    const [a, b, c, d, f, g, h, k, l] = [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]];
+    const n = [f * l - g * k, g * h - d * l, d * k - f * h, c * k - b * l, a * l - c * h, b * h - a * k, b * g - c * f, c * d - a * g, a * f - b * d];
+    nor = new Float32Array(m.nor.length);
+    for (let i = 0; i < nor.length; i += 3) {
+      const [x, y, z] = [m.nor[i], m.nor[i + 1], m.nor[i + 2]];
+      const nx = n[0] * x + n[1] * y + n[2] * z;
+      const ny = n[3] * x + n[4] * y + n[5] * z;
+      const nz = n[6] * x + n[7] * y + n[8] * z;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nor[i] = nx / len;
+      nor[i + 1] = ny / len;
+      nor[i + 2] = nz / len;
+    }
+  }
+  return { ...m, pos, nor };
+}
+
 /** Drop vertices no triangle uses any more. */
 function compact(m) {
   const remap = new Int32Array(m.pos.length / 3).fill(-1);
@@ -484,7 +679,7 @@ async function buildModel(cfg) {
       const tex = mat.getBaseColorTexture();
       if (tex) await addLeafAlpha(tex);
       mat.setAlphaMode('MASK').setAlphaCutoff(0.5);
-    } else if (!cfg.fbx) {
+    } else if (!cfg.fbx && !(cfg.keepAlpha && mat.getAlphaMode() === 'MASK')) {
       mat.setAlphaMode('OPAQUE');
     }
   }
@@ -492,20 +687,59 @@ async function buildModel(cfg) {
 
   const buffer = root.listBuffers()[0];
   const scene = root.listScenes()[0];
-  const sources = scene.listChildren().filter((n) => n.getMesh() && (!cfg.variants || cfg.variants.includes(n.getName())));
+  // Each source is one model (or one variant): a name and its primitives.
+  let sources;
+  const originalNodes = root.listNodes();
+  if (cfg.extract) {
+    sources = Object.entries(cfg.extract).map(([name, nodeName]) => {
+      const node = originalNodes.find((n) => n.getName() === nodeName);
+      if (!node) throw new Error(`${cfg.name}: no node called "${nodeName}" in ${cfg.src}`);
+      // Stand the object at the origin: its own x/z, its lowest point at y = 0.
+      const [ox, , oz] = node.getWorldTranslation();
+      const minY = getBounds(node).min[1];
+      const parts = [];
+      node.traverse((n) => {
+        for (const prim of n.getMesh()?.listPrimitives() ?? []) {
+          const matrix = [...n.getWorldMatrix()];
+          matrix[12] -= ox;
+          matrix[13] -= minY;
+          matrix[14] -= oz;
+          parts.push({ prim, matrix });
+        }
+      });
+      return { name, parts, nodes: [] };
+    });
+  } else if (cfg.flatten) {
+    const parts = [];
+    scene.traverse((n) => {
+      for (const prim of n.getMesh()?.listPrimitives() ?? []) parts.push({ prim, matrix: n.getWorldMatrix() });
+    });
+    sources = [{ name: cfg.name, parts, nodes: root.listNodes() }];
+  } else {
+    sources = scene
+      .listChildren()
+      .filter((n) => n.getMesh() && (!cfg.variants || cfg.variants.includes(n.getName())))
+      .map((n) => ({ name: n.getName(), parts: n.getMesh().listPrimitives().map((prim) => ({ prim })), nodes: [n] }));
+  }
   for (const node of [...scene.listChildren()]) scene.removeChild(node);
+  if (cfg.transform) {
+    for (const source of sources) {
+      for (const part of source.parts) part.matrix = part.matrix ? mat4Mul(cfg.transform, part.matrix) : cfg.transform;
+    }
+  }
 
   const report = [];
-  for (const srcNode of sources) {
-    const variant = cfg.variants ? srcNode.getName() : cfg.name;
+  for (const source of sources) {
+    const variant = cfg.variants || cfg.extract ? source.name : cfg.name;
     cfg.lods.forEach((lod, li) => {
       const mesh = doc.createMesh(`${variant}_lod${li}`);
       let tris = 0;
       const parts = [];
-      for (const prim of srcNode.getMesh().listPrimitives()) {
+      for (const { prim, matrix } of source.parts) {
         const matName = prim.getMaterial()?.getName() ?? '';
         const partName = prim.getName() || matName;
         let m = readPrim(prim);
+        if (matrix) m = transformPrim(m, matrix);
         if (cfg.dropGround) m = dropGround(m, cfg.dropGround.maxY, cfg.dropGround.minExtent);
         if (cfg.foliageMatch?.test(matName) && lod.foliage) {
           m = leafCards(m, lod.foliage.keep, lod.foliage.scale, 1234 + li);
@@ -522,8 +756,9 @@ async function buildModel(cfg) {
       scene.addChild(node);
       report.push(`${variant} LOD${li}: ${Math.round(tris).toLocaleString()} triangles (${parts.join(', ')})`);
     });
-    srcNode.dispose();
+    for (const n of source.nodes) n.dispose();
   }
+  if (cfg.extract) for (const n of originalNodes) n.dispose();
 
   // Resizing an image with alpha premultiplies it, which blackens the colour
   // under fully transparent pixels. On cut-out leaves that darkens the edges
@@ -556,9 +791,10 @@ async function buildModel(cfg) {
   await io.write(out, doc);
   manifest.models[cfg.name] = {
     url: `models/${cfg.name}.glb`,
-    variants: sources.map((n) => (cfg.variants ? n.getName() : cfg.name)),
+    variants: sources.map((source) => (cfg.variants || cfg.extract ? source.name : cfg.name)),
     lods: cfg.lods.length,
   };
+  credit(cfg.credit);
   report.forEach((r) => console.log(`  ${r}`));
   console.log(`  → ${out}`);
 }
@@ -587,6 +823,7 @@ async function buildTexture(cfg) {
   const { channels } = await sharp(buf).stats();
   const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   manifest.textures[cfg.name] = { url: `textures/${cfg.name}.webp`, average: channels.slice(0, 3).map((ch) => +lin(ch.mean).toFixed(4)) };
+  credit(cfg.credit);
   console.log(`  ${cfg.name}: ${(buf.length / 1024).toFixed(0)} KB → ${out}`);
 }
 
@@ -697,6 +934,7 @@ async function buildEnvironment(cfg) {
   const buf = writeHdr(img);
   writeFileSync(out, buf);
   manifest.environment = { url: `env/${cfg.name}.hdr`, sunAzimuth: +azimuth.toFixed(4), sunElevation: +elevation.toFixed(4) };
+  credit(cfg.credit);
   console.log(`  ${cfg.name}: ${img.width}×${img.height}, ${(buf.length / 1024).toFixed(0)} KB, sun at ${((azimuth * 180) / Math.PI).toFixed(0)}° / ${((elevation * 180) / Math.PI).toFixed(0)}° → ${out}`);
 }
 
@@ -711,3 +949,48 @@ await buildEnvironment(ENVIRONMENT);
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'assets.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`Manifest → ${join(OUT, 'assets.json')}`);
+writeFileSync(join(OUT, 'CREDITS.md'), creditsMarkdown(manifest.credits));
+console.log(`Credits → ${join(OUT, 'CREDITS.md')}`);
+
+function creditsMarkdown(credits) {
+  const cell = (v) => String(v ?? '').replace(/\|/g, '\\|');
+  const rows = credits.map((c) => `| ${cell(c.title)} | ${cell(c.author ?? '')} | ${cell(c.usedFor)} | ${c.url ? `[${cell(c.source)}](${c.url})` : cell(c.source)} | ${cell(c.licence)} |`);
+  const out = [
+    '# Art credits',
+    '',
+    'Generated by `npm run assets` from the `CREDITS` list in `scripts/build-assets.mjs`: edit it there.',
+    'The game shows the same list under Menu → Credits.',
+    '',
+    '| Asset | Author | Used for | Source | Licence |',
+    '| ----- | ------ | -------- | ------ | ------- |',
+    ...rows,
+    '',
+  ];
+  const has = (licence) => credits.some((c) => c.licence === licence);
+  if (has('CC0')) out.push('CC0 assets need no attribution; Poly Haven appreciates a link.', '');
+  if (has('Fab Standard License')) {
+    out.push(
+      'The Megascans textures are used under the Fab Standard License. A web game ships its',
+      "files to the player's browser, so check the licence's distribution terms before",
+      'publishing the game publicly, or swap them for CC0 textures (Poly Haven and',
+      'ambientCG have sand, rock and soil sets).',
+      '',
+    );
+  }
+  const ccBy = credits.filter((c) => c.licence === 'CC BY');
+  if (ccBy.length) {
+    out.push(
+      'CC BY assets: commercial use is fine, as long as the game credits each one (title and',
+      'author), names the licence, and says how it was changed. The game does this on its',
+      'Credits page. Changes made here:',
+      '',
+      ...ccBy.map((c) => `- ${c.title}${c.author ? ` by ${c.author}` : ''}: ${c.changes ?? 'none'}`),
+      '',
+    );
+  }
+  if (credits.some((c) => Object.values(c).some((v) => /to (check|fill in)/.test(v)))) {
+    out.push('Entries marked "to fill in" or "to check" still need their details before the game is published.', '');
+  }
+  out.push('All files here were optimised for the web by `scripts/build-assets.mjs`.', '');
+  return out.join('\n');
+}

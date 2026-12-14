@@ -15,6 +15,7 @@ import {
 import { BuildPanel } from './BuildPanel';
 import { h, icon, sleep } from './dom';
 import { effectText, InventoryPanel } from './InventoryPanel';
+import { CreditsPanel } from './CreditsPanel';
 import { PauseMenu } from './PauseMenu';
 
 interface Bar {
@@ -129,7 +130,9 @@ export class UIModule implements GameModule, UIService {
     const close = () => this.openPanel(null);
     this.registerPanel(new InventoryPanel(ctx.content, this.inventory, crafting, this.progression, close));
     this.registerPanel(new BuildPanel(ctx.content, this.inventory, this.building, this.progression, close));
-    this.registerPanel(new PauseMenu(game, close));
+    this.registerPanel(new PauseMenu(game, close, () => this.openPanel('credits')));
+    const credits = ctx.services.tryGet(Tokens.assets)?.credits() ?? [];
+    this.registerPanel(new CreditsPanel(game, credits, () => this.openPanel('pause')));
 
     const items = ctx.content.items;
     ctx.events.on('item:gained', (e) => {

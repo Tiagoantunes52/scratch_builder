@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from '../src/config';
 import { NODES } from '../src/content/nodes';
+import { modelIndexFor } from '../src/modules/resources/renderers';
 import { generateIsland } from '../src/world/IslandGenerator';
 
 const SEEDS = [1, 7, 42, 1337, 98765, 2026, 31337, 424242, 8675309, 123456789];
+
+describe('Resource model variants', () => {
+  it('give each tree a fixed model, roughly in the weighted share', () => {
+    const def = NODES.find((d) => d.id === 'hardwood_tree')!;
+    expect(def.models?.length).toBeGreaterThan(1);
+    const trees = generateIsland(1337, NODES, CONFIG.world).nodes.filter((n) => n.type === def.id);
+    const picks = trees.map((n) => modelIndexFor(def, n.x, n.z));
+    expect(trees.map((n) => modelIndexFor(def, n.x, n.z))).toEqual(picks);
+    const total = def.models!.reduce((sum, m) => sum + (m.weight ?? 1), 0);
+    def.models!.forEach((m, i) => {
+      const share = picks.filter((k) => k === i).length / picks.length;
+      expect(Math.abs(share - (m.weight ?? 1) / total)).toBeLessThan(0.15);
+    });
+  });
+});
 
 describe('Island generation', () => {
   it('places resources added later without moving existing ones', () => {

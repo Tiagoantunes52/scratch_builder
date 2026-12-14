@@ -38,6 +38,11 @@ export const NODES: NodeDef[] = [
     id: 'palm',
     name: 'Palm Tree',
     model: 'palm',
+    // Coconut palms mostly, with some fan palms for variety.
+    models: [
+      { model: 'coconut_palm', weight: 2 },
+      { model: 'palm', weight: 1 },
+    ],
     actions: [
       {
         id: 'gather',
@@ -75,6 +80,11 @@ export const NODES: NodeDef[] = [
     id: 'hardwood_tree',
     name: 'Hardwood Tree',
     model: 'hardwood',
+    // Two kinds of tree so the jungle isn't one tree repeated.
+    models: [
+      { model: 'hardwood', weight: 2 },
+      { model: 'small_tree', weight: 3 },
+    ],
     actions: [
       { id: 'gather', label: 'Snap branches', duration: 1.2, yields: [{ item: 'stick', count: [1, 2] }], anim: 'gather' },
       {
