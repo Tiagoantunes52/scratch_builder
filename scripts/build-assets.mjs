@@ -7,11 +7,12 @@
  *
  * Models get level-of-detail versions (LOD0 near, LOD1 far) in one .glb that
  * shares textures; textures are resized and converted to WebP.
+ * Models can come as glTF (Poly Haven, Megascans) or FBX (3ds Max exports).
  * Add new assets to the MODELS / TEXTURES lists below.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { NodeIO } from '@gltf-transform/core';
+import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
@@ -25,8 +26,14 @@ const OUT = 'public/assets';
  *   foliage  – leaf meshes (material name matches `foliageMatch`): keep a
  *              share of the leaves as textured cards, scaled up to keep the
  *              canopy full.
- *   ratio    – target share of triangles for everything else.
+ *   ratio    – target share of triangles for everything else, by part
+ *              (keys match material or FBX part names; `default` otherwise).
  *   error    – how far simplification may move the surface (relative).
+ *
+ * fbx: the source is an FBX file with separate texture images.
+ *   parts    – FBX mesh name → part name. Parts listed in `cutout` share an
+ *              alpha-tested material (leaves); the rest are opaque.
+ *   unitScale – to metres (3ds Max files are usually in centimetres).
  */
 const MODELS = [
   {
@@ -49,6 +56,25 @@ const MODELS = [
     variants: ['anthurium_botany_01_a', 'anthurium_botany_01_b', 'anthurium_botany_01_c'],
     lods: [{ ratio: { default: 0.09 }, error: 0.006 }],
   },
+  {
+    // "Cordyline indivisa" by Katerina Bondarenko (Fab): the cabbage tree.
+    name: 'cordyline',
+    src: 'cordylinefree.fbx',
+    textureSize: 1024,
+    fbx: {
+      unitScale: 0.01,
+      color: 'texturesfree/TexturesFREE/CordylineFREE_BaseColor.png',
+      opacity: 'texturesfree/TexturesFREE/CordylineFREE_Opacity.png',
+      normal: 'texturesfree/TexturesFREE/CordylineFREE_Normal.png',
+      // Trunk, green leaves, and the skirt of dead leaves under the crown.
+      parts: { Bark: 'bark', Leaf: 'leaves', Vine: 'skirt' },
+      cutout: ['leaves', 'skirt'],
+    },
+    lods: [
+      { ratio: { default: 0.5, bark: 0.6 }, error: 0.004 },
+      { ratio: { default: 0.1, skirt: 0.06, bark: 0.12 }, error: 0.05 },
+    ],
+  },
 ];
 
 /**
@@ -57,14 +83,24 @@ const MODELS = [
  */
 const ENVIRONMENT = { name: 'environment', src: 'quarry_02_2k.hdr', width: 1024 };
 
+/**
+ * Normal maps must be OpenGL-style (green = up), which is what Poly Haven and
+ * Megascans downloads (including their "ue" packs) already are. For a
+ * DirectX-style map, add `flipGreen: true`.
+ */
 const TEXTURES = [
   // Megascans "Thai Rippled Sand" (2 m scan): dry beach.
   { name: 'sand_color', src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_B.png', size: 2048 },
-  // Unreal normal maps are DirectX-style: flip green to get OpenGL-style.
-  { name: 'sand_normal', src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_N.png', size: 2048, flipGreen: true },
+  { name: 'sand_normal', src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_N.png', size: 2048 },
   // Poly Haven "Aerial Beach 01": wet sand and the lagoon floor.
   { name: 'seabed_color', src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_diff_4k.jpg', size: 1024 },
   { name: 'seabed_normal', src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_nor_gl_4k.jpg', size: 1024 },
+  // Megascans "Layered Rock Cliff" (2 m scan, strata run left to right): rocky highlands and cliffs.
+  { name: 'rock_color', src: 'layered_rock_cliff_thfkchjs_2k/Layered_Rock_Cliff_thfkchjs_2K_BaseColor.jpg', size: 2048 },
+  { name: 'rock_normal', src: 'layered_rock_cliff_thfkchjs_2k/Layered_Rock_Cliff_thfkchjs_2K_Normal.jpg', size: 1024 },
+  // Megascans "Soil Cracked" (0.9 m scan with small sprouts): jungle floor.
+  { name: 'soil_color', src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_BaseColor.jpg', size: 1024 },
+  { name: 'soil_normal', src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_Normal.jpg', size: 1024 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -278,6 +314,81 @@ function compact(m) {
   return { pos: take(m.pos, 3), nor: take(m.nor, 3), uv: take(m.uv, 2), idx };
 }
 
+/**
+ * FBX → glTF document with one node holding one primitive per part.
+ * three.js's FBX loader runs in Node with a tiny DOM stub: it only touches
+ * `document` to start loading the file's own textures, which we don't use
+ * (3ds Max/V-Ray materials don't carry over); cfg.fbx names the images instead.
+ */
+async function readFbx(src, cfg) {
+  globalThis.document ??= { createElementNS: () => ({ addEventListener() {}, removeEventListener() {}, style: {} }) };
+  globalThis.self ??= globalThis;
+  const THREE = await import('three');
+  const { FBXLoader } = await import('three/examples/jsm/loaders/FBXLoader.js');
+  const bytes = readFileSync(src);
+  const { log, warn } = console;
+  console.log = console.warn = () => {}; // "map not supported" notes for the V-Ray maps
+  let root;
+  try {
+    root = new FBXLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  } finally {
+    Object.assign(console, { log, warn });
+  }
+  root.updateMatrixWorld(true);
+
+  const f = cfg.fbx;
+  const doc = new Document();
+  const buffer = doc.createBuffer();
+  // Colour with the opacity map as its alpha channel, plus the normal map.
+  // (Separate steps: sharp runs removeAlpha after joinChannel, whatever the call order.)
+  const rgb = await sharp(join(SRC, f.color)).removeAlpha().png().toBuffer();
+  const meta = await sharp(rgb).metadata();
+  const alpha = await sharp(join(SRC, f.opacity)).resize(meta.width, meta.height).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
+  const rgba = await sharp(rgb).joinChannel(alpha.data, { raw: alpha.info }).png().toBuffer();
+  const normal = await sharp(join(SRC, f.normal)).removeAlpha().png().toBuffer();
+  const colorTex = doc.createTexture(`${cfg.name}_color`).setImage(new Uint8Array(rgba)).setMimeType('image/png');
+  const normalTex = doc.createTexture(`${cfg.name}_normal`).setImage(new Uint8Array(normal)).setMimeType('image/png');
+  const materials = {};
+  const material = (cutout) =>
+    (materials[cutout] ??= doc
+      .createMaterial(`${cfg.name}_${cutout ? 'leaves' : 'bark'}`)
+      .setBaseColorTexture(colorTex)
+      .setNormalTexture(normalTex)
+      .setMetallicFactor(0)
+      .setRoughnessFactor(cutout ? 0.7 : 0.9)
+      .setAlphaMode(cutout ? 'MASK' : 'OPAQUE')
+      .setAlphaCutoff(0.5)
+      .setDoubleSided(cutout));
+
+  const mesh = doc.createMesh(cfg.name);
+  const toMetres = new THREE.Matrix4().makeScale(f.unitScale ?? 1, f.unitScale ?? 1, f.unitScale ?? 1);
+  const v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const part = f.parts[o.name];
+    if (!part) {
+      console.warn(`  ! ${cfg.name}: ignoring FBX mesh "${o.name}" (not in fbx.parts)`);
+      return;
+    }
+    const g = o.geometry;
+    const p = g.attributes.position;
+    const world = o.matrixWorld.clone().premultiply(toMetres);
+    const normalMatrix = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+    const m = { pos: new Float32Array(p.count * 3), nor: new Float32Array(p.count * 3), uv: new Float32Array(p.count * 2) };
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(world).toArray(m.pos, i * 3);
+      v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(normalMatrix).normalize().toArray(m.nor, i * 3);
+      // FBX UVs start at the bottom of the image, glTF UVs at the top.
+      m.uv[i * 2] = g.attributes.uv.getX(i);
+      m.uv[i * 2 + 1] = 1 - g.attributes.uv.getY(i);
+    }
+    m.idx = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
+    mesh.addPrimitive(writePrim(doc, buffer, m, material(!!f.cutout?.includes(part))).setName(part));
+  });
+  doc.createScene().addChild(doc.createNode(cfg.name).setMesh(mesh));
+  return doc;
+}
+
 function writePrim(doc, buffer, m, material) {
   const prim = doc.createPrimitive().setMaterial(material);
   prim.setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(m.pos).setBuffer(buffer));
@@ -293,7 +404,7 @@ async function buildModel(cfg) {
     console.warn(`  ! skipped ${cfg.name}: ${src} not found`);
     return;
   }
-  const doc = await io.read(src);
+  const doc = cfg.fbx ? await readFbx(src, cfg) : await io.read(src);
   const root = doc.getRoot();
   // Film-quality extensions would make three.js use heavier materials.
   for (const ext of root.listExtensionsUsed()) {
@@ -305,7 +416,7 @@ async function buildModel(cfg) {
       const tex = mat.getBaseColorTexture();
       if (tex) await addLeafAlpha(tex);
       mat.setAlphaMode('MASK').setAlphaCutoff(0.5);
-    } else {
+    } else if (!cfg.fbx) {
       mat.setAlphaMode('OPAQUE');
     }
   }
@@ -325,17 +436,18 @@ async function buildModel(cfg) {
       const parts = [];
       for (const prim of srcNode.getMesh().listPrimitives()) {
         const matName = prim.getMaterial()?.getName() ?? '';
+        const partName = prim.getName() || matName;
         let m = readPrim(prim);
         if (cfg.dropGround) m = dropGround(m, cfg.dropGround.maxY, cfg.dropGround.minExtent);
         if (cfg.foliageMatch?.test(matName) && lod.foliage) {
           m = leafCards(m, lod.foliage.keep, lod.foliage.scale, 1234 + li);
         } else {
-          const key = Object.keys(lod.ratio).find((k) => k !== 'default' && matName.toLowerCase().includes(k));
+          const key = Object.keys(lod.ratio).find((k) => k !== 'default' && partName.toLowerCase().includes(k));
           m = simplify(m, lod.ratio[key ?? 'default'], lod.error);
         }
         m = compact(m);
         tris += m.idx.length / 3;
-        parts.push(`${matName.replace(cfg.name, '').replace(/^_/, '') || 'base'} ${(m.idx.length / 3).toLocaleString()}`);
+        parts.push(`${partName.replace(cfg.name, '').replace(/^_/, '') || 'base'} ${(m.idx.length / 3).toLocaleString()}`);
         mesh.addPrimitive(writePrim(doc, buffer, m, prim.getMaterial()));
       }
       const node = doc.createNode(`${variant}_lod${li}`).setMesh(mesh);
@@ -345,12 +457,32 @@ async function buildModel(cfg) {
     srcNode.dispose();
   }
 
+  // Resizing an image with alpha premultiplies it, which blackens the colour
+  // under fully transparent pixels. On cut-out leaves that darkens the edges
+  // (and whole leaves in the distance, through mipmaps). So their colour
+  // textures are redone afterwards: colour and alpha resized separately.
+  const cutouts = new Map();
+  for (const mat of root.listMaterials()) {
+    const tex = mat.getAlphaMode() === 'MASK' ? mat.getBaseColorTexture() : null;
+    if (tex) cutouts.set(tex, tex.getImage());
+  }
   await doc.transform(
     prune(),
     dedup(),
     textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [cfg.textureSize, cfg.textureSize], quality: 85 }),
     meshopt({ encoder: MeshoptEncoder, level: 'medium' }),
   );
+  for (const [tex, image] of cutouts) {
+    if (tex.isDisposed()) continue;
+    const [width, height] = tex.getSize();
+    const src = Buffer.from(image);
+    // Two steps: sharp would otherwise drop the alpha only after resizing.
+    const opaque = await sharp(src).removeAlpha().png().toBuffer();
+    const rgb = await sharp(opaque).resize(width, height).png().toBuffer();
+    const alpha = await sharp(src).extractChannel(3).resize(width, height).raw().toBuffer({ resolveWithObject: true });
+    const webp = await sharp(rgb).joinChannel(alpha.data, { raw: alpha.info }).webp({ quality: 85, exact: true }).toBuffer();
+    tex.setImage(new Uint8Array(webp)).setMimeType('image/webp');
+  }
   const out = join(OUT, 'models', `${cfg.name}.glb`);
   mkdirSync(dirname(out), { recursive: true });
   await io.write(out, doc);

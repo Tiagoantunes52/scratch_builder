@@ -84,6 +84,13 @@ export interface SpawnRule {
   nearSpawn?: { count: number; radius: number };
   /** Place at a special world feature instead of scattering. */
   at?: 'spring';
+  /**
+   * Set this on resources added after islands (and saves) already exist.
+   * They're placed after all other resources, with their own random numbers,
+   * so every existing resource on an island stays exactly where it was and
+   * old saves keep working.
+   */
+  late?: boolean;
 }
 
 export interface NodeDef {

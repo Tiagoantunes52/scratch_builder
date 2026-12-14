@@ -8,15 +8,26 @@ export interface TerrainUniforms {
   uDaylight: { value: number };
 }
 
-/** Optional photo textures for sandy ground (beach and lagoon floor). */
+/** A tiling photo texture (colour + normal map) laid over the palette colours. */
+export interface TerrainLayer {
+  map: THREE.Texture;
+  normal: THREE.Texture;
+  /** Average colour of `map`, so the photo adds detail but keeps our palette. */
+  average: THREE.Color;
+}
+
+/**
+ * Optional photo textures. Each one that is present switches on its layer:
+ *   sand + seabed – beach and lagoon floor
+ *   soil          – jungle floor
+ *   rock          – rocky highlands and steep slopes (projected from the
+ *                   sides on cliffs, so strata stay horizontal)
+ */
 export interface TerrainTextures {
-  sand: THREE.Texture;
-  sandNormal: THREE.Texture;
-  /** Average colour of `sand`, so the photo adds detail but keeps our palette. */
-  sandAverage: THREE.Color;
-  seabed: THREE.Texture;
-  seabedNormal: THREE.Texture;
-  seabedAverage: THREE.Color;
+  sand?: TerrainLayer;
+  seabed?: TerrainLayer;
+  soil?: TerrainLayer;
+  rock?: TerrainLayer;
 }
 
 const C = (hex: string) => new THREE.Color(hex);
@@ -42,8 +53,8 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
   const n = hf.verts;
   const positions = new Float32Array(n * n * 3);
   let colors = new Float32Array(n * n * 3);
-  // How "sandy" each vertex is (beach, lagoon floor): where photo textures apply.
-  let sand = new Float32Array(n * n);
+  // How much each photo layer covers each vertex: sand, rock, soil.
+  let layers = new Float32Array(n * n * 3);
   const c = new THREE.Color();
 
   for (let iz = 0; iz < n; iz++) {
@@ -56,7 +67,11 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
 
       const biome = BIOMES[hf.biomes[i]];
       const r = hash(ix, iz);
-      sand[i] = biome === 'beach' || biome === 'shallows' || biome === 'deep' ? 1 : 0;
+      const slope = hf.slopeAt(x, z);
+      const sand = biome === 'beach' || biome === 'shallows' || biome === 'deep' ? 1 : 0;
+      const rock = Math.max(biome === 'rock' ? 1 : 0, h > 2 ? smoothstep(0.75, 1.15, slope) : 0);
+      const soil = biome === 'jungle' ? 1 - rock : 0;
+      layers.set([sand, rock, soil], i * 3);
       switch (biome) {
         case 'deep':
           c.copy(PALETTE.seabed).lerp(PALETTE.deep, smoothstep(-2, -11, h));
@@ -77,7 +92,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
           c.copy(PALETTE.rock).lerp(PALETTE.rockDark, r);
           break;
       }
-      if (h > 2) c.lerp(PALETTE.rockDark, smoothstep(0.7, 1.2, hf.slopeAt(x, z)) * 0.8);
+      if (h > 2) c.lerp(PALETTE.rockDark, smoothstep(0.7, 1.2, slope) * 0.8);
       c.multiplyScalar(0.95 + r * 0.1);
       colors.set([c.r, c.g, c.b], i * 3);
     }
@@ -114,24 +129,29 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
   }
 
   for (let pass = 0; pass < 3; pass++) {
-    const out = new Float32Array(sand.length);
+    const out = new Float32Array(layers.length);
     for (let iz = 0; iz < n; iz++) {
       for (let ix = 0; ix < n; ix++) {
-        let sum = 0;
         let k = 0;
+        const o = (iz * n + ix) * 3;
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
             const jx = ix + dx;
             const jz = iz + dz;
             if (jx < 0 || jz < 0 || jx >= n || jz >= n) continue;
-            sum += sand[jz * n + jx];
+            const j = (jz * n + jx) * 3;
+            out[o] += layers[j];
+            out[o + 1] += layers[j + 1];
+            out[o + 2] += layers[j + 2];
             k++;
           }
         }
-        out[iz * n + ix] = sum / k;
+        out[o] /= k;
+        out[o + 1] /= k;
+        out[o + 2] /= k;
       }
     }
-    sand = out;
+    layers = out;
   }
 
   // Two triangles per cell, split along the (0,0)-(1,1) diagonal (see HeightField.heightAt).
@@ -151,32 +171,40 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.setAttribute('aSand', new THREE.BufferAttribute(sand, 1));
+  geo.setAttribute('aLayers', new THREE.BufferAttribute(layers, 3));
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
 
   const uniforms: TerrainUniforms = { uWaterLevel: { value: 0 }, uDaylight: { value: 1 } };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
-  mat.customProgramCacheKey = () => (textures ? 'terrain-textured' : 'terrain');
+  const t = textures ?? {};
+  const sandOn = !!(t.sand && t.seabed);
+  const defines: Record<string, string> = {};
+  if (sandOn) defines.USE_SAND_TEX = '';
+  if (t.soil) defines.USE_SOIL_TEX = '';
+  if (t.rock) defines.USE_ROCK_TEX = '';
+  mat.customProgramCacheKey = () => `terrain|${Object.keys(defines).join(',')}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
     shader.uniforms.uWaterLevel = uniforms.uWaterLevel;
     shader.uniforms.uDaylight = uniforms.uDaylight;
-    if (textures) {
-      Object.assign(shader.uniforms, {
-        uSandMap: { value: textures.sand },
-        uSandNormal: { value: textures.sandNormal },
-        uSandAvg: { value: textures.sandAverage },
-        uSeabedMap: { value: textures.seabed },
-        uSeabedNormal: { value: textures.seabedNormal },
-        uSeabedAvg: { value: textures.seabedAverage },
-      });
-      shader.defines = { ...shader.defines, USE_SAND_TEX: '' };
+    const layerUniforms = (prefix: string, l: TerrainLayer | undefined) => {
+      if (!l) return;
+      shader.uniforms[`u${prefix}Map`] = { value: l.map };
+      shader.uniforms[`u${prefix}Normal`] = { value: l.normal };
+      shader.uniforms[`u${prefix}Avg`] = { value: l.average };
+    };
+    if (sandOn) {
+      layerUniforms('Sand', t.sand);
+      layerUniforms('Seabed', t.seabed);
     }
+    layerUniforms('Soil', t.soil);
+    layerUniforms('Rock', t.rock);
+    shader.defines = { ...shader.defines, ...defines };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorld;\nvarying vec3 vTerrainNormalW;\nattribute float aSand;\nvarying float vSand;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvTerrainNormalW = normalize(mat3(modelMatrix) * objectNormal);\nvSand = aSand;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorld;\nvarying vec3 vTerrainNormalW;\nattribute vec3 aLayers;\nvarying vec3 vLayers;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvTerrainNormalW = normalize(mat3(modelMatrix) * objectNormal);\nvLayers = aLayers;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -184,7 +212,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
         `#include <common>
         varying vec3 vTerrainWorld;
         varying vec3 vTerrainNormalW;
-        varying float vSand;
+        varying vec3 vLayers; // sand, rock, soil
         #ifdef USE_SAND_TEX
           uniform sampler2D uSandMap;
           uniform sampler2D uSandNormal;
@@ -193,9 +221,31 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
           uniform sampler2D uSeabedNormal;
           uniform vec3 uSeabedAvg;
         #endif
+        #ifdef USE_SOIL_TEX
+          uniform sampler2D uSoilMap;
+          uniform sampler2D uSoilNormal;
+          uniform vec3 uSoilAvg;
+        #endif
+        #ifdef USE_ROCK_TEX
+          uniform sampler2D uRockMap;
+          uniform sampler2D uRockNormal;
+          uniform vec3 uRockAvg;
+        #endif
         uniform float uTime;
         uniform float uWaterLevel;
         uniform float uDaylight;
+        // Tangent-space normal tn, for a texture whose u and v run along the
+        // world axes uAxis and vAxis, turned into a world normal around n.
+        vec3 terrainPerturb(vec3 n, vec3 uAxis, vec3 vAxis, vec3 tn) {
+          vec3 t = uAxis - n * dot(n, uAxis);
+          t *= inversesqrt(max(dot(t, t), 1e-6));
+          vec3 b = vAxis - n * dot(n, vAxis) - t * dot(t, vAxis);
+          b *= inversesqrt(max(dot(b, b), 1e-6));
+          return t * tn.x + b * tn.y + n * tn.z;
+        }
+        vec3 terrainNormalSample(sampler2D map, vec2 uv) {
+          return texture2D(map, uv).xyz * 2.0 - 1.0;
+        }
         float causticNet(vec2 p, float t) {
           vec2 q = p;
           float v = 0.0;
@@ -210,6 +260,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        vec3 terrainN = normalize(vTerrainNormalW);
         #ifdef USE_SAND_TEX
           // Photo sand as detail on top of the palette colour. Two scales,
           // one rotated, hide the tiling. Lower ground uses the lagoon-floor scan.
@@ -217,10 +268,46 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
           vec2 sandUv2 = mat2(0.8, -0.6, 0.6, 0.8) * vTerrainWorld.xz * 0.17 + 0.37;
           vec2 bedUv = vTerrainWorld.xz * 0.11;
           float bedW = smoothstep(0.75, -0.35, vTerrainWorld.y);
-          vec3 dry = mix(texture2D(uSandMap, sandUv).rgb, texture2D(uSandMap, sandUv2).rgb, 0.4) / uSandAvg;
-          vec3 bed = texture2D(uSeabedMap, bedUv).rgb / uSeabedAvg;
-          vec3 detail = clamp(mix(dry, bed, bedW), 0.0, 2.0);
-          diffuseColor.rgb *= mix(vec3(1.0), detail, vSand);
+          if (vLayers.x > 0.01) {
+            vec3 dry = mix(texture2D(uSandMap, sandUv).rgb, texture2D(uSandMap, sandUv2).rgb, 0.4) / uSandAvg;
+            vec3 bed = texture2D(uSeabedMap, bedUv).rgb / uSeabedAvg;
+            vec3 detail = clamp(mix(dry, bed, bedW), 0.0, 2.0);
+            diffuseColor.rgb *= mix(vec3(1.0), detail, vLayers.x);
+          }
+        #endif
+        #ifdef USE_SOIL_TEX
+          // Cracked soil (0.9 m scan): same two-scale trick. It keeps some
+          // of its own earthy colour, so the jungle floor reads as soil.
+          vec2 soilUv = vTerrainWorld.xz * 1.1;
+          vec2 soilUv2 = mat2(0.6, -0.8, 0.8, 0.6) * vTerrainWorld.xz * 0.31 + 0.61;
+          if (vLayers.z > 0.01) {
+            vec3 soil = mix(texture2D(uSoilMap, soilUv).rgb, texture2D(uSoilMap, soilUv2).rgb, 0.45);
+            vec3 detail = clamp(soil / uSoilAvg, 0.0, 2.2);
+            float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / dot(uSoilAvg, vec3(0.2126, 0.7152, 0.0722));
+            vec3 soilColor = mix(diffuseColor.rgb * detail, soil * lum, 0.75);
+            diffuseColor.rgb = mix(diffuseColor.rgb, soilColor, vLayers.z);
+          }
+        #endif
+        #ifdef USE_ROCK_TEX
+          // Triplanar: project the rock from the side on cliffs (strata stay
+          // horizontal) and from above on flatter ground.
+          vec3 rockBlend = pow(abs(terrainN), vec3(4.0));
+          rockBlend /= dot(rockBlend, vec3(1.0));
+          vec3 rockP = vTerrainWorld * 0.2;
+          vec2 rockUvX = rockP.zy;
+          vec2 rockUvY = rockP.xz;
+          vec2 rockUvZ = rockP.xy;
+          if (vLayers.y > 0.01) {
+            vec3 rock = texture2D(uRockMap, rockUvX).rgb * rockBlend.x
+              + texture2D(uRockMap, rockUvY).rgb * rockBlend.y
+              + texture2D(uRockMap, rockUvZ).rgb * rockBlend.z;
+            // Softer contrast than the raw scan, and some of its own blue-grey
+            // and rust colour, scaled to the palette's brightness.
+            vec3 detail = mix(vec3(1.0), clamp(rock / uRockAvg, 0.0, 2.0), 0.75);
+            float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / dot(uRockAvg, vec3(0.2126, 0.7152, 0.0722));
+            vec3 rockColor = mix(diffuseColor.rgb * detail, rock * lum, 0.4);
+            diffuseColor.rgb = mix(diffuseColor.rgb, rockColor, vLayers.y);
+          }
         #endif
         float depthW = uWaterLevel - vTerrainWorld.y;
         // Wet sand just above the waterline follows the tide.
@@ -236,23 +323,32 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
         // Wet sand at the waterline is shiny.
-        roughnessFactor = mix(roughnessFactor, 0.35, wet * vSand);`,
+        roughnessFactor = mix(roughnessFactor, 0.35, wet * vLayers.x);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
+        // Each layer bends the normal in world space, then it is blended into
+        // the view-space normal by that layer's coverage.
         #ifdef USE_SAND_TEX
-          if (vSand > 0.01) {
-            vec3 nDry = texture2D(uSandNormal, sandUv).xyz * 2.0 - 1.0;
-            vec3 nBed = texture2D(uSeabedNormal, bedUv).xyz * 2.0 - 1.0;
-            vec3 tn = normalize(mix(nDry, nBed, bedW));
-            // Planar mapping on x/z: tangent along +x, bitangent along +z.
-            vec3 nw = normalize(vTerrainNormalW);
-            vec3 tw = normalize(vec3(1.0, 0.0, 0.0) - nw * nw.x);
-            vec3 bw = normalize(vec3(0.0, 0.0, 1.0) - nw * nw.z - tw * dot(vec3(0.0, 0.0, 1.0), tw));
-            vec3 pw = normalize(tw * tn.x + bw * tn.y + nw * tn.z);
-            vec3 pv = normalize((viewMatrix * vec4(pw, 0.0)).xyz);
-            normal = normalize(mix(normal, pv, vSand));
+          if (vLayers.x > 0.01) {
+            vec3 tn = normalize(mix(terrainNormalSample(uSandNormal, sandUv), terrainNormalSample(uSeabedNormal, bedUv), bedW));
+            vec3 pw = terrainPerturb(terrainN, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), tn);
+            normal = normalize(mix(normal, normalize((viewMatrix * vec4(pw, 0.0)).xyz), vLayers.x));
+          }
+        #endif
+        #ifdef USE_SOIL_TEX
+          if (vLayers.z > 0.01) {
+            vec3 pw = terrainPerturb(terrainN, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), terrainNormalSample(uSoilNormal, soilUv));
+            normal = normalize(mix(normal, normalize((viewMatrix * vec4(pw, 0.0)).xyz), vLayers.z));
+          }
+        #endif
+        #ifdef USE_ROCK_TEX
+          if (vLayers.y > 0.01) {
+            vec3 pw = rockBlend.x * terrainPerturb(terrainN, vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), terrainNormalSample(uRockNormal, rockUvX))
+              + rockBlend.y * terrainPerturb(terrainN, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), terrainNormalSample(uRockNormal, rockUvY))
+              + rockBlend.z * terrainPerturb(terrainN, vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), terrainNormalSample(uRockNormal, rockUvZ));
+            normal = normalize(mix(normal, normalize((viewMatrix * vec4(normalize(pw), 0.0)).xyz), vLayers.y));
           }
         #endif`,
       );

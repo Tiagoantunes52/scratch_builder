@@ -10,7 +10,7 @@ import { getNatureModel } from '../../world/models/nature';
 import { getModel, hasModel } from '../../world/models/registry';
 import { PhysicsWorld } from '../../world/Physics';
 import { DayNightRig } from '../../world/Sky';
-import { buildTerrainMesh, type TerrainTextures, type TerrainUniforms } from '../../world/TerrainMesh';
+import { buildTerrainMesh, type TerrainLayer, type TerrainTextures, type TerrainUniforms } from '../../world/TerrainMesh';
 import { buildWater, createHeightTexture, type WaterUniforms } from '../../world/Water';
 import { waveHeight } from '../../world/waves';
 
@@ -119,23 +119,21 @@ export class WorldModule implements GameModule, WorldService {
     scene.add(mesh);
   }
 
+  /** Photo layers for the terrain; any that didn't load are simply left out. */
   private terrainTextures(ctx: GameContext): TerrainTextures | null {
     const assets = ctx.services.tryGet(Tokens.assets);
-    const sand = assets?.texture('sand_color');
-    const sandNormal = assets?.texture('sand_normal');
-    const seabed = assets?.texture('seabed_color');
-    const seabedNormal = assets?.texture('seabed_normal');
-    if (!assets || !sand || !sandNormal || !seabed || !seabedNormal) return null;
-    const aniso = ctx.renderer.capabilities.getMaxAnisotropy();
-    for (const t of [sand, sandNormal, seabed, seabedNormal]) t.anisotropy = Math.min(8, aniso);
-    return {
-      sand,
-      sandNormal,
-      sandAverage: assets.averageColor('sand_color')!,
-      seabed,
-      seabedNormal,
-      seabedAverage: assets.averageColor('seabed_color')!,
+    if (!assets) return null;
+    const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+    const layer = (name: string): TerrainLayer | undefined => {
+      const map = assets.texture(`${name}_color`);
+      const normal = assets.texture(`${name}_normal`);
+      const average = assets.averageColor(`${name}_color`);
+      if (!map || !normal || !average) return undefined;
+      map.anisotropy = normal.anisotropy = aniso;
+      return { map, normal, average };
     };
+    const textures: TerrainTextures = { sand: layer('sand'), seabed: layer('seabed'), soil: layer('soil'), rock: layer('rock') };
+    return Object.values(textures).some(Boolean) ? textures : null;
   }
 
   private addDecor(scene: THREE.Scene) {

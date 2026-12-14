@@ -15,6 +15,13 @@
         "anthurium_botany_01_c"
       ],
       "lods": 1
+    },
+    "cordyline": {
+      "url": "models/cordyline.glb",
+      "variants": [
+        "cordyline"
+      ],
+      "lods": 2
     }
   },
   "textures": {
@@ -29,8 +36,8 @@
     "sand_normal": {
       "url": "textures/sand_normal.webp",
       "average": [
+        0.2129,
         0.2128,
-        0.2163,
         0.9693
       ]
     },
@@ -48,6 +55,38 @@
         0.2143,
         0.2151,
         0.919
+      ]
+    },
+    "rock_color": {
+      "url": "textures/rock_color.webp",
+      "average": [
+        0.0706,
+        0.0604,
+        0.0466
+      ]
+    },
+    "rock_normal": {
+      "url": "textures/rock_normal.webp",
+      "average": [
+        0.2055,
+        0.2143,
+        0.8602
+      ]
+    },
+    "soil_color": {
+      "url": "textures/soil_color.webp",
+      "average": [
+        0.1301,
+        0.1086,
+        0.0446
+      ]
+    },
+    "soil_normal": {
+      "url": "textures/soil_normal.webp",
+      "average": [
+        0.2121,
+        0.21,
+        0.8331
       ]
     }
   },

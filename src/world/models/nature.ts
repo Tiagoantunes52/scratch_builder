@@ -108,6 +108,27 @@ function hardwood(): THREE.BufferGeometry {
   return merge(parts);
 }
 
+/** Slender trunk with a skirt of dead leaves and a tuft of strap leaves on top. */
+function cabbageTree(): THREE.BufferGeometry {
+  const rng = createRng(404);
+  const parts: THREE.BufferGeometry[] = [];
+  const top = new THREE.Vector3(0.25, 3.5, 0.1);
+  parts.push(paint(beam(new THREE.Vector3(0, -0.1, 0), top, 0.15, 0.1, 6), '#7a6450', 0.06, rng));
+  // Dead leaves hanging under the crown.
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + rng() * 0.4;
+    const base = top.clone().add(new THREE.Vector3(0, -0.15, 0));
+    parts.push(frond(base, a, { length: 0.5, width: 0.05, lift: -0.1, droop: 0.9, segments: 3, color: '#9b8358' }, rng));
+  }
+  // Green strap leaves, from upright to arching out.
+  for (let i = 0; i < 26; i++) {
+    const a = rng() * Math.PI * 2;
+    const up = 0.6 + rng() * 1.0;
+    parts.push(frond(top, a, { length: 0.9 + rng() * 0.4, width: 0.06, lift: up, droop: 0.5 + rng() * 0.4, segments: 4, color: rng() < 0.5 ? '#4f7a3a' : '#5d8a44' }, rng));
+  }
+  return merge(parts);
+}
+
 /** Sisal-like rosette — the island's fiber plant. */
 function bush(): THREE.BufferGeometry {
   const rng = createRng(303);
@@ -247,6 +268,7 @@ function pebble(): THREE.BufferGeometry {
 const BUILDERS: Record<string, () => THREE.BufferGeometry> = {
   palm,
   hardwood,
+  cabbage_tree: cabbageTree,
   bush,
   stone,
   sticks,

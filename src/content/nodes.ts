@@ -142,6 +142,35 @@ export const NODES: NodeDef[] = [
     spawn: { count: 18, biomes: ['shallows'], height: [-1.7, -0.6], minSpacing: 12 },
   },
   {
+    id: 'cabbage_tree',
+    name: 'Cabbage Tree',
+    model: 'cabbage_tree',
+    actions: [
+      { id: 'gather', label: 'Strip leaves', duration: 1.4, yields: [{ item: 'fiber', count: [2, 3] }], anim: 'gather' },
+      {
+        id: 'chop',
+        label: 'Chop',
+        tool: { type: 'axe', tier: 1 },
+        duration: 3.5,
+        yields: [
+          { item: 'stick', count: 2 },
+          { item: 'fiber', count: 2 },
+        ],
+        removesNode: true,
+        anim: 'work',
+      },
+    ],
+    uses: 3,
+    refillHours: 24,
+    respawnHours: 72,
+    collider: { radius: 0.3, height: 5 },
+    castShadow: true,
+    sway: 0.6,
+    scale: [0.75, 1.1],
+    // Added after the first islands: `late` keeps existing islands and saves unchanged.
+    spawn: { count: 60, biomes: ['grass', 'jungle'], height: [2, 30], maxSlope: 0.6, minSpacing: 4, late: true },
+  },
+  {
     id: 'spring',
     name: 'Freshwater Spring',
     model: 'spring',

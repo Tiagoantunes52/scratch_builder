@@ -54,7 +54,7 @@ In the browser console, `__game` is the running game and `__tokens` the service 
 - **Rolling ocean waves** that calm down over the shallow lagoon, with whitecaps and shore foam. When you swim, you ride the same waves you see.
 - **Physics engine** (Rapier): solid buildings, trees and rocks, slopes too steep to walk up, and steps you can climb.
 - **Needs**: hunger and thirst drain slowly. If they run out you lose health, and at zero you collapse and wake up at home the next morning. Nothing is lost.
-- **Gathering** with tool tiers: bare hands → stone axe (palms) → flint axe (hardwood) and flint spear (fishing).
+- **Gathering** with tool tiers: bare hands → stone axe (palms, cabbage trees) → flint axe (hardwood) and flint spear (fishing). Cabbage trees on the grassland and at the jungle edge are a rich source of plant fiber.
 - **Crafting**, including recipes that need a campfire nearby.
 - **Building**: a campfire and a lean-to placed anywhere, plus grid-snapped **stilt platforms** (they work over shallow water), log walls, doorways, thatch roofs and steps. Pieces snap to each other, and removing a piece refunds half its cost.
 - **Milestones** that guide you (the current one is shown top-left), unlock content, and fire an event future puzzles can hook into.
@@ -132,16 +132,23 @@ Content refers to models **by name** (`palm`, `hardwood`, …). A name resolves 
 Assets in use (see `public/assets/CREDITS.md` for sources and licences):
 
 - **Island Tree 03** (Poly Haven) is the jungle hardwood tree, with two levels of detail.
+- **Cordyline indivisa** (Fab, FBX) is the cabbage tree, with two levels of detail.
 - **Anthurium** (Poly Haven) is jungle undergrowth, in three variants.
-- **Thai Rippled Sand** (Megascans) textures the beach, and **Aerial Beach 01** (Poly Haven) the wet sand and lagoon floor. Both add detail on top of the game's own colours.
+- Terrain photo layers, each adding detail on top of the game's own colours:
+  - **Thai Rippled Sand** (Megascans) on the beach, and **Aerial Beach 01** (Poly Haven) on the wet sand and lagoon floor.
+  - **Soil Cracked** (Megascans) on the jungle floor.
+  - **Layered Rock Cliff** (Megascans) on the rocky highlands and steep slopes. It's projected from the sides on cliffs, so the strata stay horizontal.
 - **Quarry 02** HDR (Poly Haven) gives image-based daytime lighting, turned to match the game's sun.
+
+Each terrain layer is optional: if its textures are missing, that ground keeps its plain colour (`world/TerrainMesh.ts`).
 
 ### Asset pipeline
 
 Downloaded scans are far too heavy for a browser. The island tree alone is 2 million triangles and 4K textures. `scripts/build-assets.mjs` converts them into web-ready versions:
 
-- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far.
-- **Textures:** resized and converted to WebP. The Unreal-style normal map is converted for three.js.
+- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the cabbage tree from 14,900 to 7,900 and 1,400.
+- **FBX models** (e.g. from 3ds Max) are converted to glTF on the way in. Their 3ds Max/V-Ray materials don't carry over, so you name the colour, opacity and normal images in the model's `fbx` entry.
+- **Textures:** resized and converted to WebP. Normal maps must be OpenGL-style (Poly Haven and Megascans downloads already are, "ue" packs included); add `flipGreen: true` for a DirectX-style one.
 - **Geometry:** compressed with meshopt.
 - **HDR:** downsampled, and its sun position recorded.
 - **Manifest:** everything is listed in `public/assets/assets.json`.
@@ -151,7 +158,7 @@ To rebuild, or after downloading more assets:
 ```bash
 mkdir -p assets-src && cd assets-src
 for z in ~/Downloads/*.zip; do unzip -o "$z" -d "$(basename "$z" .zip)"; done
-cp ~/Downloads/*.hdr .
+cp ~/Downloads/*.hdr ~/Downloads/*.fbx .
 cd .. && npm run assets
 ```
 
@@ -194,6 +201,8 @@ Rapier loads in parallel with the art at startup and ships as its own file (abou
 ### Saves
 
 `SaveManager` stores `{ version, seed, modules: { [id]: slice } }`. The island is regenerated from the seed, so only *changes* are saved (gathered nodes, placed pieces…). When a module's save format changes, bump `SAVE_VERSION` in `core/SaveManager.ts` and add a migration in `main.ts`.
+
+Resources are saved by their position in the island's resource list. So when you add a new kind of resource, give its spawn rule `late: true` (see the cabbage tree in `content/nodes.ts`). It's then placed after everything else with its own random numbers, and existing islands and saves stay valid. A unit test checks this.
 
 ### Example: adding puzzles later
 

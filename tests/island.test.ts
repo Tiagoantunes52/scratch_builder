@@ -6,6 +6,18 @@ import { generateIsland } from '../src/world/IslandGenerator';
 const SEEDS = [1, 7, 42, 1337, 98765, 2026, 31337, 424242, 8675309, 123456789];
 
 describe('Island generation', () => {
+  it('places resources added later without moving existing ones', () => {
+    const early = NODES.filter((d) => !d.spawn.late);
+    expect(early.length).toBeLessThan(NODES.length);
+    for (const seed of SEEDS.slice(0, 4)) {
+      const before = generateIsland(seed, early, CONFIG.world).nodes;
+      const after = generateIsland(seed, NODES, CONFIG.world).nodes;
+      // Same nodes, same order (node ids are indices, which saves rely on).
+      expect(after.slice(0, before.length)).toEqual(before);
+      expect(after.length).toBeGreaterThan(before.length);
+    }
+  });
+
   it('is deterministic for a seed', () => {
     const a = generateIsland(1337, NODES, CONFIG.world);
     const b = generateIsland(1337, NODES, CONFIG.world);

@@ -10,6 +10,8 @@ import type { AssetLibrary, ModelBuildOptions } from './AssetLibrary';
 export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOptions> = {
   // Poly Haven "Island Tree 03" (≈2.6 m scan) as the jungle hardwood tree.
   hardwood: { asset: 'island_tree', scale: 2.2, yOffset: -0.05, lodDistances: [36, Infinity] },
+  // "Cordyline indivisa" (Fab, ≈5.4 m) as the cabbage tree.
+  cabbage_tree: { asset: 'cordyline', scale: 0.85, yOffset: -0.03, lodDistances: [40, Infinity] },
   // Poly Haven "Anthurium" plants as jungle undergrowth (three variants).
   'anthurium#0': { asset: 'anthurium', variant: 'anthurium_botany_01_a', scale: 1.7 },
   'anthurium#1': { asset: 'anthurium', variant: 'anthurium_botany_01_b', scale: 1.7 },

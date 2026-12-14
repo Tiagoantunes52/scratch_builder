@@ -119,7 +119,7 @@ export function generateIsland(seed: number, nodeDefs: NodeDef[], opts: IslandOp
   classifyBiomes(hf, nMoist);
 
   // --- Resource nodes, driven by each node's spawn rule.
-  const nodes = placeNodes(hf, nodeDefs, sub('nodes'), spawn, spring);
+  const nodes = placeNodes(hf, nodeDefs, sub, spawn, spring);
   const decor = placeDecor(hf, sub('decor'), spring);
 
   return { seed, heightfield: hf, spawn, spring, peak, nodes, decor };
@@ -253,7 +253,7 @@ function fitsRule(hf: HeightField, rule: SpawnRule, x: number, z: number): boole
 function placeNodes(
   hf: HeightField,
   defs: NodeDef[],
-  rng: Rng,
+  sub: (name: string) => Rng,
   spawn: { x: number; z: number },
   spring: { x: number; z: number; surfaceY: number; radius: number },
 ): NodePlacement[] {
@@ -263,12 +263,6 @@ function placeNodes(
   const blocked = (x: number, z: number) =>
     Math.hypot(x - spawn.x, z - spawn.z) < 2.5 || Math.hypot(x - spring.x, z - spring.z) < spring.radius + 2.5;
 
-  const add = (def: NodeDef, x: number, z: number) => {
-    const [s0, s1] = def.scale ?? [1, 1];
-    out.push({ type: def.id, x, y: hf.heightAt(x, z), z, rot: rng() * Math.PI * 2, scale: s0 + (s1 - s0) * rng() });
-    grid.add(x, z);
-  };
-
   // Special placements first.
   for (const def of defs) {
     if (def.spawn.at === 'spring') {
@@ -277,43 +271,58 @@ function placeNodes(
     }
   }
 
+  const scatter = (group: NodeDef[], rng: Rng) => {
+    const add = (def: NodeDef, x: number, z: number) => {
+      const [s0, s1] = def.scale ?? [1, 1];
+      out.push({ type: def.id, x, y: hf.heightAt(x, z), z, rot: rng() * Math.PI * 2, scale: s0 + (s1 - s0) * rng() });
+      grid.add(x, z);
+    };
+
+    // Guaranteed placements around the start so the first minutes flow well.
+    for (const def of group) {
+      const near = def.spawn.nearSpawn;
+      if (!near) continue;
+      let placed = 0;
+      const perRing = near.count * 120;
+      for (let attempt = 0; attempt < perRing * 4 && placed < near.count; attempt++) {
+        // Widen the search if the area around the spawn has no suitable ground.
+        const radius = near.radius * (1 + Math.floor(attempt / perRing) * 0.5);
+        const a = rng() * Math.PI * 2;
+        const d = 3 + rng() * (radius - 3);
+        const x = spawn.x + Math.cos(a) * d;
+        const z = spawn.z + Math.sin(a) * d;
+        if (blocked(x, z) || !fitsRule(hf, def.spawn, x, z)) continue;
+        if (!grid.isFree(x, z, def.spawn.minSpacing ?? 1.5)) continue;
+        add(def, x, z);
+        placed++;
+      }
+    }
+
+    // Scatter the rest across the island. Bigger spacing first so they get room.
+    const ordered = [...group].sort((a, b) => (b.spawn.minSpacing ?? 1.5) - (a.spawn.minSpacing ?? 1.5));
+    for (const def of ordered) {
+      const already = out.filter((n) => n.type === def.id).length;
+      let placed = already;
+      const extent = hf.half - 6;
+      for (let attempt = 0; attempt < def.spawn.count * 80 && placed < def.spawn.count; attempt++) {
+        const x = (rng() * 2 - 1) * extent;
+        const z = (rng() * 2 - 1) * extent;
+        if (blocked(x, z) || !fitsRule(hf, def.spawn, x, z)) continue;
+        if (!grid.isFree(x, z, def.spawn.minSpacing ?? 1.5)) continue;
+        add(def, x, z);
+        placed++;
+      }
+    }
+  };
+
   const scattered = defs.filter((d) => !d.spawn.at);
-
-  // Guaranteed placements around the start so the first minutes flow well.
-  for (const def of scattered) {
-    const near = def.spawn.nearSpawn;
-    if (!near) continue;
-    let placed = 0;
-    const perRing = near.count * 120;
-    for (let attempt = 0; attempt < perRing * 4 && placed < near.count; attempt++) {
-      // Widen the search if the area around the spawn has no suitable ground.
-      const radius = near.radius * (1 + Math.floor(attempt / perRing) * 0.5);
-      const a = rng() * Math.PI * 2;
-      const d = 3 + rng() * (radius - 3);
-      const x = spawn.x + Math.cos(a) * d;
-      const z = spawn.z + Math.sin(a) * d;
-      if (blocked(x, z) || !fitsRule(hf, def.spawn, x, z)) continue;
-      if (!grid.isFree(x, z, def.spawn.minSpacing ?? 1.5)) continue;
-      add(def, x, z);
-      placed++;
-    }
-  }
-
-  // Scatter the rest across the island. Bigger spacing first so they get room.
-  const ordered = [...scattered].sort((a, b) => (b.spawn.minSpacing ?? 1.5) - (a.spawn.minSpacing ?? 1.5));
-  for (const def of ordered) {
-    const already = out.filter((n) => n.type === def.id).length;
-    let placed = already;
-    const extent = hf.half - 6;
-    for (let attempt = 0; attempt < def.spawn.count * 80 && placed < def.spawn.count; attempt++) {
-      const x = (rng() * 2 - 1) * extent;
-      const z = (rng() * 2 - 1) * extent;
-      if (blocked(x, z) || !fitsRule(hf, def.spawn, x, z)) continue;
-      if (!grid.isFree(x, z, def.spawn.minSpacing ?? 1.5)) continue;
-      add(def, x, z);
-      placed++;
-    }
-  }
+  scatter(
+    scattered.filter((d) => !d.spawn.late),
+    sub('nodes'),
+  );
+  // Resources added later come after everything else, each with its own
+  // random numbers, so earlier placements (and saved node ids) never shift.
+  for (const def of scattered.filter((d) => d.spawn.late)) scatter([def], sub(`nodes:${def.id}`));
   return out;
 }
 
