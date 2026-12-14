@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { PlayerAnim } from '../../services';
 
 export interface InteractionOption {
   /** Verb shown in the prompt, e.g. "Chop". */
@@ -8,7 +9,7 @@ export interface InteractionOption {
   reason?: string;
   /** Seconds of work before `perform` runs (0 = instant). */
   duration: number;
-  anim?: 'work' | 'gather' | 'drink' | 'none';
+  anim?: PlayerAnim;
   perform(): void;
 }
 
@@ -29,7 +30,9 @@ export interface InteractionProvider {
 export interface WorkRequest {
   label: string;
   duration: number;
-  anim?: 'work' | 'gather' | 'drink' | 'none';
+  anim?: PlayerAnim;
+  /** Where the work happens: the player turns to face it. */
+  facing?: THREE.Vector3;
   onComplete(): void;
   onCancel?(): void;
 }

@@ -34,6 +34,16 @@ export interface IslandData {
   peak: { x: number; z: number };
   nodes: NodePlacement[];
   decor: DecorPlacement[];
+  /** Big rocky patches at the waterline: scenery you can stand on (not resources). */
+  coastRocks: ScenePlacement[];
+}
+
+export interface ScenePlacement {
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+  scale: number;
 }
 
 export interface IslandOptions {
@@ -121,8 +131,10 @@ export function generateIsland(seed: number, nodeDefs: NodeDef[], opts: IslandOp
   // --- Resource nodes, driven by each node's spawn rule.
   const nodes = placeNodes(hf, nodeDefs, sub, spawn, spring);
   const decor = placeDecor(hf, sub('decor'), spring);
+  // Own random stream, after everything else: adding these moved nothing.
+  const coastRocks = placeCoastRocks(hf, sub('coastRocks'), spawn, nodes);
 
-  return { seed, heightfield: hf, spawn, spring, peak, nodes, decor };
+  return { seed, heightfield: hf, spawn, spring, peak, nodes, decor, coastRocks };
 }
 
 function findSpawn(hf: HeightField, rng: Rng, preferredAngle: number) {
@@ -326,11 +338,37 @@ function placeNodes(
   return out;
 }
 
+/**
+ * A few rocky patches half-sunk at the waterline around the island, away from
+ * the starting beach and from resources (so nothing ends up inside a rock).
+ */
+function placeCoastRocks(hf: HeightField, rng: Rng, spawn: { x: number; z: number }, nodes: NodePlacement[]): ScenePlacement[] {
+  const out: ScenePlacement[] = [];
+  const extent = hf.half - 10;
+  for (let attempt = 0; attempt < 6000 && out.length < 6; attempt++) {
+    const x = (rng() * 2 - 1) * extent;
+    const z = (rng() * 2 - 1) * extent;
+    const rot = rng() * Math.PI * 2;
+    const scale = 0.85 + rng() * 0.4;
+    // Right at the waterline: half on the sand, half in the shallows. (The scan
+    // is a surface with no underside, so in deeper water it would only show as
+    // a sunken shelf.)
+    const h = hf.heightAt(x, z);
+    if (h < -0.4 || h > 0.3) continue;
+    if (Math.hypot(x - spawn.x, z - spawn.z) < 35) continue;
+    if (out.some((r) => Math.hypot(r.x - x, r.z - z) < 45)) continue;
+    if (nodes.some((n) => Math.hypot(n.x - x, n.z - z) < 8)) continue;
+    // Sunk a little so its cut edges are buried and only the rocks show.
+    out.push({ x, y: h - 0.25, z, rot, scale });
+  }
+  return out;
+}
+
 function placeDecor(hf: HeightField, rng: Rng, spring: { x: number; z: number; radius: number }): DecorPlacement[] {
   const out: DecorPlacement[] = [];
   const want: Array<{ kind: DecorKind; count: number; biomes: Biome[]; scale: [number, number]; variants?: number }> = [
     { kind: 'grass', count: 4200, biomes: ['grass', 'jungle'], scale: [0.7, 1.4] },
-    { kind: 'fern', count: 900, biomes: ['jungle'], scale: [0.7, 1.3] },
+    { kind: 'fern', count: 900, biomes: ['jungle'], scale: [0.7, 1.3], variants: 4 },
     { kind: 'flower', count: 350, biomes: ['grass'], scale: [0.7, 1.1] },
     { kind: 'shell', count: 260, biomes: ['beach'], scale: [0.7, 1.3] },
     { kind: 'pebble', count: 500, biomes: ['beach', 'rock', 'shallows'], scale: [0.5, 1.4] },

@@ -4,6 +4,7 @@ import type { GameControls } from './core/Game';
 import { token } from './core/Services';
 import type { MilestoneDef, NeedEffects, ProgressStats, ItemStack, ToolType } from './content/types';
 import type { Inventory } from './modules/inventory/Inventory';
+import type { CharacterLook } from './modules/player/look';
 import type { Interactable, InteractionProvider, WorkRequest, WorkState } from './modules/interaction/types';
 import type { HeightField } from './world/HeightField';
 import type { IslandData } from './world/IslandGenerator';
@@ -45,7 +46,25 @@ export interface WorldService {
   waterDepthAt(x: number, z: number): number;
 }
 
-export type PlayerAnim = 'idle' | 'work' | 'gather' | 'drink' | 'none';
+/**
+ * What the player's body is doing; the character plays a matching animation.
+ * chop/knap/spear show the tool in hand. gather = grab at chest height,
+ * harvest = bend down and pull, pickup = bend down and take.
+ */
+export type PlayerAnim =
+  | 'idle'
+  | 'work'
+  | 'chop'
+  | 'knap'
+  | 'spear'
+  | 'gather'
+  | 'harvest'
+  | 'pickup'
+  | 'drink'
+  | 'craft'
+  | 'eat'
+  | 'sleep'
+  | 'none';
 
 export interface PlayerService {
   /** Feet position. */
@@ -55,7 +74,17 @@ export interface PlayerService {
   readonly swimming: boolean;
   /** Set while the player is busy working; blocks movement. */
   busy: boolean;
-  setAnim(anim: PlayerAnim): void;
+  /** `duration` (seconds of work) lets one-off motions fit the work time. */
+  setAnim(anim: PlayerAnim, duration?: number): void;
+  /** Turn towards a point (while working on it). */
+  face(x: number, z: number): void;
+  /** How the character looks (body, skin, hair, clothes); saved with the game. */
+  readonly look: CharacterLook;
+  setLook(look: CharacterLook): void;
+  /** Whether the art for the animated character loaded (else a placeholder is shown). */
+  readonly hasCharacterArt: boolean;
+  /** Point the camera at the character (for the Character panel); false restores it. */
+  portrait(on: boolean): void;
   teleport(x: number, z: number, yaw?: number): void;
   readonly respawnPoint: { x: number; z: number };
   setRespawn(x: number, z: number): void;

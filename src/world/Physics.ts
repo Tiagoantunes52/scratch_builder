@@ -67,7 +67,14 @@ export interface RampShape {
   dir: 1 | -1;
 }
 
-export type Shape = CircleShape | BoxShape | RampShape;
+/** Any solid surface given as triangles in world coordinates (large rocks). */
+export interface MeshShape {
+  kind: 'mesh';
+  vertices: Float32Array;
+  indices: Uint32Array;
+}
+
+export type Shape = CircleShape | BoxShape | RampShape | MeshShape;
 
 export interface RayHit {
   point: THREE.Vector3;
@@ -241,6 +248,9 @@ function toColliderDesc(s: Shape): RAPIER.ColliderDesc {
       if (!desc) throw new Error('Could not build ramp collider');
       return desc;
     }
+    case 'mesh':
+      // FIX_INTERNAL_EDGES: no snagging on the seams between triangles.
+      return RAPIER.ColliderDesc.trimesh(s.vertices, s.indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES);
   }
 }
 

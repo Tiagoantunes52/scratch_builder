@@ -198,7 +198,7 @@ export class BuildingModule implements GameModule, BuildingService {
     }
     this.ctx.scene.remove(live.object);
     live.object.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.geometry.dispose();
+      if (o instanceof THREE.Mesh && !o.geometry.userData.shared) o.geometry.dispose();
     });
     live.colliders.forEach((id) => this.world.physics.remove(id));
     live.unlight?.();
@@ -273,6 +273,7 @@ export class BuildingModule implements GameModule, BuildingService {
   private sleep(p: LivePiece) {
     const { config } = this.ctx;
     this.player.busy = true;
+    this.player.setAnim('sleep');
     void this.ui
       .fadeThrough(() => {
         this.time.advanceTo(config.time.wakeHour);
@@ -283,6 +284,7 @@ export class BuildingModule implements GameModule, BuildingService {
       }, 1600)
       .then(() => {
         this.player.busy = false;
+        this.player.setAnim('idle');
         this.ui.toast(`Day ${this.time.day}. You wake up rested.`, 'good');
         this.ctx.services.get(Tokens.game).saveNow();
       });
@@ -294,7 +296,7 @@ export class BuildingModule implements GameModule, BuildingService {
     if (this.ghost) {
       this.ctx.scene.remove(this.ghost);
       this.ghost.traverse((o) => {
-        if (o instanceof THREE.Mesh) o.geometry.dispose();
+        if (o instanceof THREE.Mesh && !o.geometry.userData.shared) o.geometry.dispose();
       });
     }
     this.ghost = null;

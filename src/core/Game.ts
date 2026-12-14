@@ -134,7 +134,8 @@ export class Game implements GameControls {
 
   private frame = (now: number) => {
     this.rafId = requestAnimationFrame(this.frame);
-    const dt = Math.min((now - this.lastTime) / 1000, MAX_DT);
+    // The first frame's timestamp can be earlier than the performance.now() taken at start.
+    const dt = Math.max(0, Math.min((now - this.lastTime) / 1000, MAX_DT));
     this.lastTime = now;
     this.step(dt);
   };

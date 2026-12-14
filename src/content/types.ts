@@ -4,6 +4,8 @@
  * a recipe should never require touching system code.
  */
 
+import type { PlayerAnim } from '../services';
+
 export type Biome = 'deep' | 'shallows' | 'beach' | 'grass' | 'jungle' | 'rock';
 export type ToolType = 'axe' | 'spear';
 
@@ -68,7 +70,8 @@ export interface NodeActionDef {
   infinite?: boolean;
   /** Only possible while the node is above the current water level (tides). */
   requiresExposed?: boolean;
-  anim?: 'work' | 'gather' | 'drink';
+  /** How the player moves while doing it (see PlayerAnim). */
+  anim?: PlayerAnim;
 }
 
 export interface SpawnRule {

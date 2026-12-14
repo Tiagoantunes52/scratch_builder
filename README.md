@@ -45,7 +45,7 @@ In the browser console, `__game` is the running game and `__tokens` the service 
 | I or Tab       | Bag & crafting                          |
 | B              | Build menu                              |
 | R / X          | Rotate / remove a piece while building  |
-| Esc            | Cancel, or open the pause menu (with credits) |
+| Esc            | Cancel, or open the pause menu (character, credits) |
 
 ## What's in the base game
 
@@ -58,6 +58,7 @@ In the browser console, `__game` is the running game and `__tokens` the service 
 - **Crafting**, including recipes that need a campfire nearby.
 - **Building**: a campfire and a lean-to placed anywhere, plus grid-snapped **stilt platforms** (they work over shallow water), log walls, doorways, thatch roofs and steps. Pieces snap to each other, and removing a piece refunds half its cost.
 - **Milestones** that guide you (the current one is shown top-left), unlock content, and fire an event future puzzles can hook into.
+- **An animated character** you can dress up (Menu → Character): two bodies, five hair styles, skin tones, hair colour, and the colours of a T-shirt and shorts. It runs, sprints, jumps and swims; chops with an axe in hand, strikes flint off the rocks with a hammerstone, kneels to craft and to drink, bends to pick things up, and stabs at fish with a spear.
 - **Saving**: automatic every minute, when you sleep, and when the tab is hidden. Saves are versioned, with migrations.
 
 ---
@@ -125,7 +126,7 @@ Content refers to models **by name** (`palm`, `hardwood`, …). A name resolves 
 | What | Where |
 | ---- | ----- |
 | Placeholder models | `world/models/nature.ts`, `world/models/pieces.ts` |
-| Which asset replaces which model | `src/assets/bindings.ts` |
+| Which asset replaces which model | `src/assets/bindings.ts` (building pieces too: `lean_to_asset`) |
 | Loading (with progress bar) | `src/assets/AssetLibrary.ts`, reads `public/assets/assets.json` |
 | Drawing many copies (chunks, LODs, culling) | `world/InstancedLayer.ts` |
 
@@ -134,8 +135,10 @@ Assets in use (see `public/assets/CREDITS.md` for sources and licences):
 - **Island Tree 03** and **Tree Small 02** (Poly Haven) are the jungle's hardwood trees, two levels of detail each. Each tree uses one or the other (about 40/60), so the jungle isn't one tree repeated.
 - **Coconut palm** ("Flora", glTF) and **Free Game Ready Palm** (FBX, a fan palm) are the palms, about two coconut palms for every fan palm, two levels of detail each.
 - **Cordyline indivisa** (Fab, FBX) is the cabbage tree, with two levels of detail.
-- **Anthurium** (Poly Haven) is jungle undergrowth, in three variants.
+- **Anthurium** and **Fern 02** (Poly Haven) are jungle undergrowth, in three and four variants.
+- **Coast Rocks 03** (Poly Haven) makes a few rocky patches at the waterline around the island. They're solid (a collider built from the rock's own shape, so you can climb onto them) but not resources.
 - **Quartz Stone** (Megascans), scaled up, is the flint outcrops in the highlands. **Beach Rock** (Megascans) is the rocks around the pond, which are only scenery.
+- **Forest Hut Free Prop** (Fab, EVOLVE Studio) is the lean-to you build: a pole frame with a mossy, patched tarp, scaled up a little so you can stand under the front.
 - **Low Poly Tree Scene Free** (Fab) dresses the pond: its grass tufts are the reeds at the water's edge, its two small trees stand around it, and its ground texture makes the muddy banks.
 - Terrain photo layers, each adding detail on top of the game's own colours:
   - **Thai Rippled Sand** (Megascans) on the beach, and **Aerial Beach 01** (Poly Haven) on the wet sand and lagoon floor.
@@ -144,6 +147,7 @@ Assets in use (see `public/assets/CREDITS.md` for sources and licences):
   - The pond scene's mud-and-moss ground on the pond's banks.
   - **Layered Rock Cliff** (Megascans) on the rocky highlands and steep slopes. It's projected from the sides on cliffs, so the strata stay horizontal.
 - **Quarry 02** HDR (Poly Haven) gives image-based daytime lighting, turned to match the game's sun.
+- **Universal Base Characters** and **Universal Animation Library 1 and 2** (Quaternius, CC0) are the player character and its animations (see below).
 
 Each terrain layer is optional: if its textures are missing, that ground keeps its plain colour (`world/TerrainMesh.ts`). With all six layers, the terrain uses 12 textures, plus lighting and shadows: close to WebGL 2's guaranteed 16 per material. A further layer should replace one, or share a texture.
 
@@ -151,8 +155,8 @@ Each terrain layer is optional: if its textures are missing, that ground keeps i
 
 Downloaded scans are far too heavy for a browser. The island tree alone is 2 million triangles and 4K textures. `scripts/build-assets.mjs` converts them into web-ready versions:
 
-- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the small tree from 2,062,000 to 14,500 and 1,200; the coconut palm from 164,600 to 8,500 and 1,200; the quartz stone from 6,700 to 2,800 and 1,200; the cabbage tree from 14,900 to 7,900 and 1,400; the fan palm from 3,400 to 2,350 and 780.
-- **Awkward sources** are handled by options on the model's entry (documented above `MODELS`): `extract` takes named objects out of a whole scene, `flatten` merges a model split over several nodes, and `transform` fixes a file that's lying on its side or in centimetres.
+- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the small tree from 2,062,000 to 14,500 and 1,200; the coconut palm from 164,600 to 8,500 and 1,200; the quartz stone from 6,700 to 2,800 and 1,200; the coastal rock from 813,000 to 24,400 and 3,250; the ferns from 800–2,400 to 650–1,700 and 80–240; the cabbage tree from 14,900 to 7,900 and 1,400; the fan palm from 3,400 to 2,350 and 780.
+- **Awkward sources** are handled by options on the model's entry (documented above `MODELS`): `extract` takes named objects out of a whole scene, `flatten` merges a model split over several nodes, `transform` fixes a file that's lying on its side, in centimetres or off-centre, and `fbx.ignore` skips meshes such as a file's own LODs.
 - **FBX models** (from 3ds Max, Sketchfab, etc.) are converted to glTF on the way in. Their original materials don't carry over, so you name the colour, opacity and normal images for each material in the model's `fbx` entry (see the palm and cabbage tree in `MODELS`).
 - **Textures:** resized and converted to WebP. Normal maps must be OpenGL-style (Poly Haven and Megascans downloads already are, "ue" packs included); add `flipGreen: true` for a DirectX-style one.
 - **Geometry:** compressed with meshopt.
@@ -168,6 +172,8 @@ cp ~/Downloads/*.hdr ~/Downloads/*.fbx .
 cd .. && npm run assets
 ```
 
+`npm run assets -- forest_hut character` rebuilds only the named models, textures or the character, and keeps the rest.
+
 To add a new asset:
 
 1. Add who made it to `CREDITS` in `scripts/build-assets.mjs` (title, author, source, licence; for CC BY also what you changed).
@@ -182,6 +188,22 @@ Performance tricks already in place:
 - Near trees use the detailed version, far ones the light version.
 - Shadows always come from the light version, using shadow-only copies on their own render layer.
 - Grass and plants are grouped into chunks that disappear past a set distance.
+
+### The character
+
+The player is a skinned Quaternius body. It all shares one skeleton, so any body, hair style and clip fit together.
+
+- **Build** (`scripts/build-character.mjs`, run by `npm run assets`; `npm run assets -- character` rebuilds only this part):
+  - Each body becomes `models/character_<body>.glb`, with eyes and brows. The bodies come in underwear, so the build grows a **T-shirt and shorts** out of the body mesh itself: it copies the torso and thigh triangles, pushes them out (looser towards the hems), smooths them, and removes the skin underneath. They keep the body's skin weights, so they bend with it. Sleeve length, collar and hem heights are in `CHARACTER.clothes`.
+  - Hair styles become plain meshes in the head bone's space (`character_hair.glb`). The game hangs them on the head.
+  - The clips the game uses go into `character_anims.glb`: rotations, plus the pelvis position, which the game scales per body so feet stay on the ground. The build also measures how fast the walk, jog, sprint and swim clips travel, from the root-motion versions.
+- **Look** (`modules/player/look.ts`): the palettes and hair styles, saved with the game. The Character panel (`ui/CharacterPanel.ts`) changes it; the camera turns to face you while it's open.
+- **Animation** (`modules/player/CharacterRig.ts`):
+  - Walk, jog and sprint blend by speed and share one stride, so feet don't slide. Each is sped up or slowed down to match how fast you actually move.
+  - Each activity (`PlayerAnim`) maps to a clip in `ACTIONS`: looped (chopping), or part of a clip stretched to the work time (bending down to pick up a stone). Content says which one an action uses (`anim` in `content/nodes.ts`). While working, the character turns to face what it's working on.
+  - Tools (`modules/player/props.ts`) sit in the right fist only while they're used: an axe for chopping, a hammerstone for knapping, a spear for fishing.
+  - Swimming lifts the body so the head stays just above the waves. Standing still for a while, the character folds its arms.
+- Without the art (tests, or before `npm run assets`), the old blocky figure stands in.
 
 ### Water and waves
 
@@ -201,6 +223,7 @@ To change the sea, edit `WAVES` in `world/waves.ts` (direction, steepness, wavel
 - The terrain is a heightfield collider built from the island's own heights.
 - Trees, rocks and building pieces add colliders (`physics.add(shape, owner)`); removing a piece removes its collider.
 - The player is a capsule moved by Rapier's character controller. That handles walls, climbing steps (up to `stepHeight`), refusing slopes steeper than `maxSlopeDeg`, and sticking to the ground going downhill. All three are set in `config.ts`.
+- Shapes: upright cylinders, boxes, ramps, and triangle meshes (`kind: 'mesh'`, used for the coastal rocks).
 - Queries: `raycast`, `groundHeight`, `overlapsCircle` and `ownersInBox`. Building placement uses these.
 
 Rapier loads in parallel with the art at startup and ships as its own file (about 1.7 MB gzipped), so it doesn't slow down the first page load. The world steps it once per frame from `WorldModule.update()`. Dynamic bodies (falling trees, floating crates) can be added later through the same `PhysicsWorld`.
@@ -238,5 +261,5 @@ Add it to `createModules()`. Nothing else needs to change. A puzzle can pause th
 - Farming (coconut sprouts, taro), clay and a kiln, more tool tiers
 - Raft or canoe to reach the neighbouring islets at low tide
 - Sound: surf, wind, birds, fire crackle
-- More art: real palms, rocks and a rigged character to match the new tree; compressed KTX2 textures for faster loading
+- More art: a straw hat and other clothes for the character; compressed KTX2 textures for faster loading
 - Touch controls for phones

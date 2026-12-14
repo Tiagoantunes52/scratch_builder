@@ -420,6 +420,41 @@ kbd {
 .panel-credits {
   width: min(620px, 92vw);
 }
+/* Sits to the left so the character stays in view. */
+.panel-character {
+  width: min(380px, 92vw);
+  margin-right: auto;
+  margin-left: max(2vw, 12px);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.btn.choice.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(255, 210, 122, 0.12);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  padding: 0;
+}
+.swatch.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(255, 210, 122, 0.35);
+}
 .credit-list {
   list-style: none;
   margin: 0;

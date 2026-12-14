@@ -4,6 +4,7 @@ import { angleDelta, clamp, damp } from '../../core/math';
 import { Tokens, type NeedsService, type PlayerAnim, type PlayerService, type WorldService } from '../../services';
 import { sharedUniforms } from '../../world/materials';
 import type { CharacterBody } from '../../world/Physics';
+import { DEFAULT_LOOK, sanitizeLook, type CharacterLook } from './look';
 import { PlayerModel } from './PlayerModel';
 
 interface PlayerSave {
@@ -13,17 +14,21 @@ interface PlayerSave {
   yaw: number;
   camYaw: number;
   respawn: { x: number; z: number };
+  look?: CharacterLook;
 }
 
 /** Third-person character controller and orbit camera. */
 export class PlayerModule implements GameModule, PlayerService {
   readonly id = 'player';
+  /** Keeps animating the character preview while the game is paused (Character panel). */
+  readonly runWhilePaused = true;
   readonly position = new THREE.Vector3();
   readonly forward = new THREE.Vector3(0, 0, 1);
   yaw = 0;
   swimming = false;
   busy = false;
   respawnPoint = { x: 0, z: 0 };
+  look: CharacterLook = { ...DEFAULT_LOOK };
 
   private ctx!: GameContext;
   private world!: WorldService;
@@ -34,12 +39,15 @@ export class PlayerModule implements GameModule, PlayerService {
   private grounded = true;
   private speed = 0;
   private anim: PlayerAnim = 'idle';
+  /** Yaw to turn to while working (null: face where you walk). */
+  private faceYaw: number | null = null;
 
   private camYaw = 0;
   private camPitch = 0.32;
   private camDist = 8;
   private camTarget = new THREE.Vector3();
   private loaded = false;
+  private portraitOn = false;
 
   init(ctx: GameContext): void {
     this.ctx = ctx;
@@ -48,6 +56,11 @@ export class PlayerModule implements GameModule, PlayerService {
     const p = ctx.config.player;
     this.body = this.world.physics.createCharacter({ radius: p.radius, height: p.height, stepHeight: p.stepHeight, maxSlopeDeg: p.maxSlopeDeg });
     ctx.scene.add(this.model.group);
+    this.model.useCharacter(ctx.services.tryGet(Tokens.assets)?.character, this.look);
+    // A bite or a sip: a quick gesture when standing.
+    ctx.events.on('item:consumed', () => {
+      if (!this.busy && !this.swimming) this.model.emote('eat');
+    });
     const { spawn } = this.world.island;
     this.respawnPoint = { x: spawn.x, z: spawn.z };
     ctx.services.provide(Tokens.player, this);
@@ -60,6 +73,7 @@ export class PlayerModule implements GameModule, PlayerService {
     this.yaw = d.yaw;
     this.camYaw = d.camYaw;
     this.respawnPoint = d.respawn ?? this.respawnPoint;
+    this.setLook(sanitizeLook(d.look));
     this.loaded = true;
   }
 
@@ -78,11 +92,28 @@ export class PlayerModule implements GameModule, PlayerService {
   }
 
   save(): PlayerSave {
-    return { x: this.position.x, y: this.position.y, z: this.position.z, yaw: this.yaw, camYaw: this.camYaw, respawn: this.respawnPoint };
+    return { x: this.position.x, y: this.position.y, z: this.position.z, yaw: this.yaw, camYaw: this.camYaw, respawn: this.respawnPoint, look: this.look };
   }
 
-  setAnim(anim: PlayerAnim): void {
+  get hasCharacterArt(): boolean {
+    return !!this.model.rig;
+  }
+
+  setAnim(anim: PlayerAnim, duration?: number): void {
     this.anim = anim;
+    this.model.setAnim(anim, duration);
+    if (anim === 'idle' || anim === 'none') this.faceYaw = null;
+  }
+
+  face(x: number, z: number): void {
+    const dx = x - this.position.x;
+    const dz = z - this.position.z;
+    if (Math.hypot(dx, dz) > 0.05) this.faceYaw = Math.atan2(dx, dz);
+  }
+
+  setLook(look: CharacterLook): void {
+    this.look = sanitizeLook(look);
+    this.model.setLook(this.look);
   }
 
   teleport(x: number, z: number, yaw?: number): void {
@@ -99,6 +130,11 @@ export class PlayerModule implements GameModule, PlayerService {
   }
 
   update(dt: number): void {
+    if (this.ctx.state.paused) {
+      // Only the Character panel's preview moves while paused.
+      if (this.portraitOn) this.model.animate(dt, { speed: 0, velY: 0, swimming: this.swimming, grounded: true, anim: 'idle' });
+      return;
+    }
     const { input, config } = this.ctx;
     const cfg = config.player;
     const physics = this.world.physics;
@@ -169,10 +205,12 @@ export class PlayerModule implements GameModule, PlayerService {
     }
     this.position.copy(this.body.feet);
 
-    // --- Facing.
+    // --- Facing: where you walk, or what you're working on.
     if (len > 0) {
       const want = Math.atan2(dx, dz);
       this.yaw += angleDelta(this.yaw, want) * damp(12, dt);
+    } else if (this.busy && this.faceYaw !== null) {
+      this.yaw += angleDelta(this.yaw, this.faceYaw) * damp(8, dt);
     }
     this.forward.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
 
@@ -180,19 +218,39 @@ export class PlayerModule implements GameModule, PlayerService {
     this.model.group.rotation.y = this.yaw;
     this.model.animate(dt, {
       speed: this.speed,
+      velY: this.velY,
       swimming: this.swimming,
+      surfaceAbove: surface - this.position.y,
       grounded: this.grounded,
       anim: this.busy ? this.anim : 'idle',
     });
   }
 
   lateUpdate(dt: number): void {
+    if (this.ctx.state.paused) return;
     const { input, config } = this.ctx;
     const c = config.camera;
     this.camYaw -= input.dragDX * c.sensitivity;
     this.camPitch = clamp(this.camPitch + input.dragDY * c.sensitivity, c.minPitch, c.maxPitch);
     if (input.wheel) this.camDist = clamp(this.camDist * Math.pow(1.12, input.wheel), c.minDistance, c.maxDistance);
     this.placeCamera(damp(10, dt));
+  }
+
+  /** Face the camera to the character, who stands right of centre (the panel is on the left). */
+  portrait(on: boolean): void {
+    this.portraitOn = on;
+    if (!on) {
+      this.placeCamera(1);
+      return;
+    }
+    const cam = this.ctx.camera;
+    const chest = this.position.clone().add(new THREE.Vector3(0, this.swimming ? 1.6 : 1.15, 0));
+    const fwd = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    const left = new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    const pos = chest.clone().addScaledVector(fwd, 3.4).addScaledVector(left, -0.3).add(new THREE.Vector3(0, 0.25, 0));
+    pos.y = Math.max(pos.y, this.world.physics.terrain(pos.x, pos.z) + 0.5);
+    cam.position.copy(pos);
+    cam.lookAt(chest.clone().addScaledVector(left, 0.85));
   }
 
   private placeCamera(follow: number) {

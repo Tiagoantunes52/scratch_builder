@@ -27,6 +27,15 @@ export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOption
   'reed#1': { asset: 'pond_grass', variant: 'tuft_dense', scale: 2.0 },
   'shrub#0': { asset: 'pond_shrub', variant: 'shrub_a', scale: 1.9, lodDistances: [40, Infinity] },
   'shrub#1': { asset: 'pond_shrub', variant: 'shrub_b', scale: 2.0, lodDistances: [40, Infinity] },
+  // Poly Haven "Fern 02": four ferns in the jungle undergrowth.
+  'fern#0': { asset: 'fern', variant: 'fern_02_a', scale: 1.9, lodDistances: [15, Infinity] },
+  'fern#1': { asset: 'fern', variant: 'fern_02_b', scale: 1.7, lodDistances: [15, Infinity] },
+  'fern#2': { asset: 'fern', variant: 'fern_02_c', scale: 1.8, lodDistances: [15, Infinity] },
+  'fern#3': { asset: 'fern', variant: 'fern_02_d', scale: 1.9, lodDistances: [15, Infinity] },
+  // Poly Haven "Coast Rocks 03" (21 × 28 m), scaled to ≈9 × 11 m patches along the shore.
+  coast_rocks: { asset: 'coast_rocks', scale: 0.4, lodDistances: [60, Infinity] },
+  // EVOLVE Studio "Forest Hut" (≈2.9 × 2.2 × 1.6 m), scaled so you can stand under it: the lean-to you build.
+  lean_to_asset: { asset: 'forest_hut', scale: 1.2, yOffset: -0.02, lodDistances: [30, Infinity] },
   // Poly Haven "Anthurium" plants as jungle undergrowth (three variants).
   'anthurium#0': { asset: 'anthurium', variant: 'anthurium_botany_01_a', scale: 1.7 },
   'anthurium#1': { asset: 'anthurium', variant: 'anthurium_botany_01_b', scale: 1.7 },

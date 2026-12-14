@@ -1,6 +1,11 @@
 import * as THREE from 'three';
+import type { CharacterAssets } from '../../assets/AssetLibrary';
 import { damp } from '../../core/math';
 import type { PlayerAnim } from '../../services';
+import { CharacterRig, type PlayerAnimState } from './CharacterRig';
+import type { CharacterLook } from './look';
+
+export type { PlayerAnimState };
 
 const mat = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true });
 const SKIN = mat('#c98b62');
@@ -16,18 +21,48 @@ function box(w: number, h: number, d: number, material: THREE.Material, y: numbe
   return m;
 }
 
-export interface PlayerAnimState {
-  speed: number;
-  swimming: boolean;
-  grounded: boolean;
-  anim: PlayerAnim;
-}
-
 /**
- * Simple blocky castaway with procedural animation. Placeholder until a
- * rigged glTF character replaces it — the interface (group + animate) stays.
+ * The player's body: the animated character when its art loaded, otherwise a
+ * blocky stand-in with procedural animation (tests, or a build without assets).
  */
 export class PlayerModel {
+  readonly group = new THREE.Group();
+  private blocky = new BlockyFigure();
+  rig: CharacterRig | null = null;
+
+  constructor() {
+    this.group.add(this.blocky.group);
+  }
+
+  /** Switch to the animated character (no-op without its art). */
+  useCharacter(assets: CharacterAssets | null | undefined, look: CharacterLook): void {
+    if (!assets) return;
+    this.rig = new CharacterRig(assets);
+    this.rig.setLook(look);
+    this.group.remove(this.blocky.group);
+    this.group.add(this.rig.root);
+  }
+
+  setLook(look: CharacterLook): void {
+    this.rig?.setLook(look);
+  }
+
+  setAnim(anim: PlayerAnim, duration?: number): void {
+    this.rig?.setAnim(anim, duration);
+  }
+
+  emote(anim: PlayerAnim): void {
+    this.rig?.emote(anim);
+  }
+
+  animate(dt: number, s: PlayerAnimState): void {
+    if (this.rig) this.rig.update(dt, s);
+    else this.blocky.animate(dt, s);
+  }
+}
+
+/** Blocky castaway with procedural animation (the fallback body). */
+class BlockyFigure {
   readonly group = new THREE.Group();
   private body = new THREE.Group();
   private legL = new THREE.Group();
@@ -85,7 +120,8 @@ export class PlayerModel {
     this.body.add(this.head);
   }
 
-  animate(dt: number, s: PlayerAnimState): void {
+  animate(dt: number, state: PlayerAnimState): void {
+    const s = { ...state, anim: blockyAnim(state.anim) };
     this.t += dt;
     const moving = s.speed > 0.2;
     this.phase += dt * (moving ? 2.4 + s.speed * 1.1 : 0);
@@ -147,5 +183,25 @@ export class PlayerModel {
     this.armR.rotation.x += (armR - this.armR.rotation.x) * k;
     this.armL.rotation.z += (armSpreadL - this.armL.rotation.z) * k;
     this.armR.rotation.z += (armSpreadR - this.armR.rotation.z) * k;
+  }
+}
+
+/** The stand-in only knows three motions. */
+function blockyAnim(anim: PlayerAnim): 'work' | 'gather' | 'drink' | 'idle' {
+  switch (anim) {
+    case 'work':
+    case 'chop':
+    case 'knap':
+    case 'spear':
+    case 'craft':
+      return 'work';
+    case 'gather':
+    case 'harvest':
+    case 'pickup':
+      return 'gather';
+    case 'drink':
+      return 'drink';
+    default:
+      return 'idle';
   }
 }

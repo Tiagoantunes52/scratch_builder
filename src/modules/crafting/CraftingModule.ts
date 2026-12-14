@@ -75,7 +75,7 @@ export class CraftingModule implements GameModule, CraftingService {
     return this.interaction.startWork({
       label: `Crafting ${out.name}`,
       duration: recipe.time,
-      anim: 'work',
+      anim: 'craft',
       onComplete: () => {
         // Re-check: the inventory may have changed while working.
         if (!this.check(recipeId).ok || !this.inventory.takeAll(recipe.inputs)) {

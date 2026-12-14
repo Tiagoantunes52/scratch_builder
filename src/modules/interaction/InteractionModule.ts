@@ -50,7 +50,8 @@ export class InteractionModule implements GameModule, InteractionService {
     this.current = work;
     this.work = { label: work.label, elapsed: 0, duration: work.duration };
     this.player.busy = true;
-    this.player.setAnim(work.anim ?? 'work');
+    this.player.setAnim(work.anim ?? 'work', work.duration);
+    if (work.facing) this.player.face(work.facing.x, work.facing.z);
     return true;
   }
 
@@ -104,7 +105,13 @@ export class InteractionModule implements GameModule, InteractionService {
       this.ui.toast(`${option.label}: ${option.reason ?? 'not possible right now'}`, 'warn');
       return;
     }
-    this.startWork({ label: `${option.label} ${this.target.title.toLowerCase()}`, duration: option.duration, anim: option.anim, onComplete: () => option.perform() });
+    this.startWork({
+      label: `${option.label} ${this.target.title.toLowerCase()}`,
+      duration: option.duration,
+      anim: option.anim,
+      facing: this.target.position,
+      onComplete: () => option.perform(),
+    });
   }
 
   private pickTarget(radius: number): Interactable | null {

@@ -41,6 +41,7 @@ export class WorldModule implements GameModule, WorldService {
   private ocean!: WaterUniforms;
   private pool!: WaterUniforms;
   private decor: InstancedLayer[] = [];
+  private coastRocks: InstancedLayer | null = null;
   private elapsed = 0;
 
   get heightfield(): HeightField {
@@ -83,6 +84,7 @@ export class WorldModule implements GameModule, WorldService {
     this.pool.uGridOrigin.value.set(spring.x, spring.z);
     scene.add(pool.mesh);
     this.addSpringRocks(scene);
+    this.addCoastRocks(scene);
 
     this.addDecor(scene);
     this.rig = new DayNightRig(scene);
@@ -149,6 +151,40 @@ export class WorldModule implements GameModule, WorldService {
     return Object.values(textures).some(Boolean) ? textures : null;
   }
 
+  /**
+   * Rocky patches at the waterline (only when their scan is loaded: there's
+   * no placeholder). Each one is solid: a collider built from its far,
+   * simplified mesh, so you can climb onto them.
+   */
+  private addCoastRocks(scene: THREE.Scene) {
+    const items = this.island.coastRocks;
+    if (!items.length || !hasModel('coast_rocks')) return;
+    const model = getModel('coast_rocks');
+    const layer = new InstancedLayer(model, items, { castShadow: true, shadowLod: model.lods.length - 1, name: 'scenery:coast_rocks' });
+    scene.add(layer.group);
+    this.coastRocks = layer;
+    const parts = model.lods[model.lods.length - 1].parts;
+    const m = new THREE.Matrix4();
+    const v = new THREE.Vector3();
+    for (const it of items) {
+      m.compose(new THREE.Vector3(it.x, it.y, it.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), it.rot), new THREE.Vector3(it.scale, it.scale, it.scale));
+      const vertices: number[] = [];
+      const indices: number[] = [];
+      for (const part of parts) {
+        const pos = part.geometry.attributes.position;
+        const base = vertices.length / 3;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(m);
+          vertices.push(v.x, v.y, v.z);
+        }
+        const index = part.geometry.index;
+        const count = index ? index.count : pos.count;
+        for (let i = 0; i < count; i++) indices.push(base + (index ? index.getX(i) : i));
+      }
+      this.physics.add({ kind: 'mesh', vertices: new Float32Array(vertices), indices: new Uint32Array(indices) }, 'scenery:coast_rocks');
+    }
+  }
+
   private addDecor(scene: THREE.Scene) {
     // Group placements by kind and variant; each group becomes one chunked layer.
     const groups = new Map<string, { kind: DecorKind; variant: number; list: DecorPlacement[] }>();
@@ -196,6 +232,7 @@ export class WorldModule implements GameModule, WorldService {
   lateUpdate(): void {
     const focus = this.player?.position ?? new THREE.Vector3();
     for (const layer of this.decor) layer.update(this.ctx.camera.position);
+    this.coastRocks?.update(this.ctx.camera.position);
     this.rig.update(this.time.hours, focus, this.ctx.camera.position);
     this.terrainUniforms.uDaylight.value = this.rig.daylight;
     for (const w of [this.ocean, this.pool]) {

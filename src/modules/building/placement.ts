@@ -51,7 +51,7 @@ const free: PlacementStrategy = (c) => {
   if (hf.slopeAt(x, z) > 0.45) return invalid(base, 'Too steep');
   const { spring } = c.world.island;
   if (Math.hypot(x - spring.x, z - spring.z) < spring.radius + 1.2) return invalid(base, 'Too close to the spring');
-  const r = c.def.id === 'lean_to' ? 1.3 : 0.8;
+  const r = c.def.id === 'lean_to' ? 1.5 : 0.8;
   if (c.world.physics.overlapsCircle(x, z, r, y - 0.3, y + 2)) return invalid(base, 'Something is in the way');
   if (Math.hypot(c.player.x - x, c.player.z - z) < r * 0.6) return invalid(base, "You're standing there");
   return { ...base, valid: true };

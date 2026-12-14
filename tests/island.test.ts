@@ -22,6 +22,19 @@ describe('Resource model variants', () => {
 });
 
 describe('Island generation', () => {
+  it('puts coastal rocks at the waterline, away from the start and from resources', () => {
+    for (const seed of SEEDS.slice(0, 4)) {
+      const island = generateIsland(seed, NODES, CONFIG.world);
+      expect(island.coastRocks.length).toBeGreaterThan(0);
+      for (const r of island.coastRocks) {
+        expect(r.y).toBeGreaterThanOrEqual(-0.7);
+        expect(r.y).toBeLessThanOrEqual(0.1);
+        expect(Math.hypot(r.x - island.spawn.x, r.z - island.spawn.z)).toBeGreaterThanOrEqual(35);
+        for (const n of island.nodes) expect(Math.hypot(r.x - n.x, r.z - n.z)).toBeGreaterThanOrEqual(8);
+      }
+    }
+  });
+
   it('places resources added later without moving existing ones', () => {
     const early = NODES.filter((d) => !d.spawn.late);
     expect(early.length).toBeLessThan(NODES.length);

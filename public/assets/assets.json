@@ -51,6 +51,23 @@
       ],
       "lods": 1
     },
+    "fern": {
+      "url": "models/fern.glb",
+      "variants": [
+        "fern_02_b",
+        "fern_02_c",
+        "fern_02_a",
+        "fern_02_d"
+      ],
+      "lods": 2
+    },
+    "coast_rocks": {
+      "url": "models/coast_rocks.glb",
+      "variants": [
+        "coast_rocks"
+      ],
+      "lods": 2
+    },
     "anthurium": {
       "url": "models/anthurium.glb",
       "variants": [
@@ -64,6 +81,13 @@
       "url": "models/cordyline.glb",
       "variants": [
         "cordyline"
+      ],
+      "lods": 2
+    },
+    "forest_hut": {
+      "url": "models/forest_hut.glb",
+      "variants": [
+        "forest_hut"
       ],
       "lods": 2
     },
@@ -227,6 +251,20 @@
     {
       "source": "Poly Haven",
       "licence": "CC0",
+      "title": "Fern 02",
+      "url": "https://polyhaven.com/a/fern_02",
+      "usedFor": "Jungle ferns"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Coast Rocks 03",
+      "url": "https://polyhaven.com/a/coast_rocks_03",
+      "usedFor": "Rocky patches along the shore"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
       "title": "Anthurium Botany 01",
       "url": "https://polyhaven.com/a/anthurium_botany_01",
       "usedFor": "Jungle undergrowth"
@@ -239,6 +277,15 @@
       "licence": "CC BY",
       "usedFor": "Cabbage trees",
       "changes": "Converted from FBX, simplified into two levels of detail, textures resized and recompressed."
+    },
+    {
+      "title": "Forest Hut Free Prop",
+      "author": "EVOLVE Studio",
+      "source": "Fab",
+      "url": "https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f",
+      "licence": "licence to check",
+      "usedFor": "The hut you build as your first shelter",
+      "changes": "Converted from FBX, centred, given a second level of detail, textures resized and recompressed."
     },
     {
       "title": "Free Game Ready Palm",
@@ -288,6 +335,55 @@
       "title": "Quarry 02 (HDR)",
       "url": "https://polyhaven.com/a/quarry_02",
       "usedFor": "Daytime lighting"
+    },
+    {
+      "title": "Universal Base Characters",
+      "author": "Quaternius",
+      "source": "quaternius.com",
+      "url": "https://quaternius.com",
+      "licence": "CC0",
+      "usedFor": "The player character (bodies and hair)"
+    },
+    {
+      "title": "Universal Animation Library 1 and 2",
+      "author": "Quaternius",
+      "source": "quaternius.com",
+      "url": "https://quaternius.com",
+      "licence": "CC0",
+      "usedFor": "Player animations"
     }
-  ]
+  ],
+  "character": {
+    "bodies": {
+      "male": {
+        "url": "models/character_male.glb",
+        "pelvisHeight": 0.9491
+      },
+      "female": {
+        "url": "models/character_female.glb",
+        "pelvisHeight": 0.9318
+      }
+    },
+    "hair": {
+      "url": "models/character_hair.glb",
+      "styles": {
+        "Hair_SimpleParted": "male",
+        "Hair_Buzzed": "male",
+        "Hair_Beard": "male",
+        "Hair_Long": "female",
+        "Hair_Buns": "female",
+        "Hair_BuzzedFemale": "female"
+      }
+    },
+    "anims": {
+      "url": "models/character_anims.glb",
+      "pelvisHeight": 0.9167,
+      "speeds": {
+        "Jog_Fwd_Loop": 5.357,
+        "Sprint_Loop": 8.25,
+        "Swim_Fwd_Loop": 2.175,
+        "Walk_Loop": 0.975
+      }
+    }
+  }
 }

@@ -17,6 +17,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
+import { buildCharacter } from './build-character.mjs';
 
 const SRC = process.env.ASSETS_SRC ?? 'assets-src';
 const OUT = 'public/assets';
@@ -46,6 +47,7 @@ const OUT = 'public/assets';
  *   materials – per material: `color` image, optional `opacity` image (else
  *               the colour image's own alpha), optional `normal` map,
  *               `cutout` for alpha-tested leaves, and `roughness`.
+ *   ignore    – FBX mesh names to skip (e.g. the file's own LOD meshes).
  *   unitScale – to metres (3ds Max files are usually in centimetres).
  */
 /**
@@ -60,6 +62,8 @@ const CREDITS = {
   islandTree: { ...POLY_HAVEN, title: 'Island Tree 03', url: 'https://polyhaven.com/a/island_tree_03', usedFor: 'Hardwood trees' },
   smallTree: { ...POLY_HAVEN, title: 'Tree Small 02', url: 'https://polyhaven.com/a/tree_small_02', usedFor: 'Hardwood trees' },
   anthurium: { ...POLY_HAVEN, title: 'Anthurium Botany 01', url: 'https://polyhaven.com/a/anthurium_botany_01', usedFor: 'Jungle undergrowth' },
+  fern: { ...POLY_HAVEN, title: 'Fern 02', url: 'https://polyhaven.com/a/fern_02', usedFor: 'Jungle ferns' },
+  coastRocks: { ...POLY_HAVEN, title: 'Coast Rocks 03', url: 'https://polyhaven.com/a/coast_rocks_03', usedFor: 'Rocky patches along the shore' },
   coconutPalm: {
     title: 'Coconut Palm (Cocos nucifera)',
     author: 'Peak and Tower',
@@ -93,6 +97,15 @@ const CREDITS = {
   quarry: { ...POLY_HAVEN, title: 'Quarry 02 (HDR)', url: 'https://polyhaven.com/a/quarry_02', usedFor: 'Daytime lighting' },
   quartzStone: { ...MEGASCANS, title: 'Historic Gemstone Mineral Quartz Stone Hard 02', usedFor: 'Flint outcrops' },
   beachRock: { ...MEGASCANS, title: 'Beach Rock', usedFor: 'Rocks around the pond' },
+  forestHut: {
+    title: 'Forest Hut Free Prop',
+    author: 'EVOLVE Studio',
+    source: 'Fab',
+    url: 'https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f',
+    licence: 'licence to check',
+    usedFor: 'The hut you build as your first shelter',
+    changes: 'Converted from FBX, centred, given a second level of detail, textures resized and recompressed.',
+  },
   pondScene: {
     title: 'Low Poly Tree Scene Free',
     author: 'Nicholas 3D',
@@ -212,6 +225,30 @@ const MODELS = [
     lods: [{ ratio: { default: 0.6 }, error: 0.005 }],
   },
   {
+    // Poly Haven "Fern 02": four ferns (0.2–0.4 m). The frond shapes are geometry, so
+    // simplification stops at a small error to keep their outlines.
+    name: 'fern',
+    src: 'fern_02_1k.gltf/fern_02_1k.gltf',
+    credit: CREDITS.fern,
+    textureSize: 1024,
+    variants: ['fern_02_a', 'fern_02_b', 'fern_02_c', 'fern_02_d'],
+    lods: [
+      { ratio: { default: 0.4 }, error: 0.004 },
+      { ratio: { default: 0.1 }, error: 0.03 },
+    ],
+  },
+  {
+    // Poly Haven "Coast Rocks 03": a 21 × 28 m stretch of rocky shore (813,000 triangles).
+    name: 'coast_rocks',
+    src: 'coast_rocks_03_1k.gltf/coast_rocks_03_1k.gltf',
+    credit: CREDITS.coastRocks,
+    textureSize: 1024,
+    lods: [
+      { ratio: { default: 0.03 }, error: 0.002 },
+      { ratio: { default: 0.004 }, error: 0.01 },
+    ],
+  },
+  {
     name: 'anthurium',
     src: 'anthurium_botany_01_4k.gltf/anthurium_botany_01_4k.gltf',
     credit: CREDITS.anthurium,
@@ -238,6 +275,35 @@ const MODELS = [
     lods: [
       { ratio: { default: 0.5, bark: 0.6 }, error: 0.004 },
       { ratio: { default: 0.1, skirt: 0.06, bark: 0.12 }, error: 0.05 },
+    ],
+  },
+  {
+    // EVOLVE Studio "Forest Hut" (FBX, centimetres): a small A-frame of mossy planks,
+    // ≈2.9 × 2.2 × 1.6 m. Its own LOD1–3 meshes are skipped; ours are made from LOD0.
+    name: 'forest_hut',
+    src: 'foresthut_gameready_lods.fbx',
+    credit: CREDITS.forestHut,
+    textureSize: 2048,
+    // Centre the footprint on the origin (the file's pivot is at its front edge).
+    transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0.895, 1],
+    fbx: {
+      unitScale: 0.01,
+      parts: { ForestHut_LOD0: ['hut', 'hut'] },
+      ignore: /_LOD[1-3]$/,
+      materials: {
+        // A few planks have holes (the opacity map).
+        hut: {
+          color: 'foresthut_textures/ForestHut_Base_Color.png',
+          opacity: 'foresthut_textures/ForestHut_Opacity.png',
+          normal: 'foresthut_textures/ForestHut_Normal.png',
+          cutout: true,
+          roughness: 0.85,
+        },
+      },
+    },
+    lods: [
+      { ratio: { default: 1 }, error: 0.002 },
+      { ratio: { default: 0.15 }, error: 0.03 },
     ],
   },
   {
@@ -621,6 +687,7 @@ async function readFbx(src, cfg) {
   // One primitive per part: FBX files often split a part into many meshes (one per leaf).
   const byPart = new Map();
   for (const o of meshes) {
+    if (f.ignore?.test(o.name)) continue;
     const part = partFor(o.name);
     if (!part) {
       console.warn(`  ! ${cfg.name}: ignoring FBX mesh "${o.name}" (not in fbx.parts)`);
@@ -940,12 +1007,22 @@ async function buildEnvironment(cfg) {
 
 await MeshoptSimplifier.ready;
 await MeshoptEncoder.ready;
+// `npm run assets -- forest_hut character` rebuilds only what's named, keeping the rest.
+const only = process.argv.slice(2);
+const wanted = (name) => !only.length || only.includes(name);
+if (only.length) Object.assign(manifest, JSON.parse(readFileSync(join(OUT, 'assets.json'), 'utf8')));
 console.log('Models');
-for (const m of MODELS) await buildModel(m);
+for (const m of MODELS) if (wanted(m.name)) await buildModel(m);
 console.log('Textures');
-for (const t of TEXTURES) await buildTexture(t);
-console.log('Environment');
-await buildEnvironment(ENVIRONMENT);
+for (const t of TEXTURES) if (wanted(t.name)) await buildTexture(t);
+if (wanted('environment')) {
+  console.log('Environment');
+  await buildEnvironment(ENVIRONMENT);
+}
+if (wanted('character')) {
+  console.log('Character');
+  manifest.character = (await buildCharacter(io, SRC, OUT, credit)) ?? undefined;
+}
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, 'assets.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`Manifest → ${join(OUT, 'assets.json')}`);

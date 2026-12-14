@@ -11,8 +11,11 @@ The game shows the same list under Menu → Credits.
 | Low Poly Tree Scene Free | Nicholas 3D | Reeds, shrubs and muddy banks around the pond | [Fab](https://www.fab.com/listings/38e872cc-bb49-4f70-b063-68bc92bbb57e) | licence to check |
 | Historic Gemstone Mineral Quartz Stone Hard 02 |  | Flint outcrops | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Beach Rock |  | Rocks around the pond | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
+| Fern 02 |  | Jungle ferns | [Poly Haven](https://polyhaven.com/a/fern_02) | CC0 |
+| Coast Rocks 03 |  | Rocky patches along the shore | [Poly Haven](https://polyhaven.com/a/coast_rocks_03) | CC0 |
 | Anthurium Botany 01 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/anthurium_botany_01) | CC0 |
 | Cordyline indivisa | Katerina Bondarenko | Cabbage trees | [Fab](https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757) | CC BY |
+| Forest Hut Free Prop | EVOLVE Studio | The hut you build as your first shelter | [Fab](https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f) | licence to check |
 | Free Game Ready Palm |  | Palm trees (fan palms) | source to fill in | licence to check |
 | Thai Rippled Sand |  | Beach sand | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Aerial Beach 01 |  | Wet sand and lagoon floor | [Poly Haven](https://polyhaven.com/a/aerial_beach_01) | CC0 |
@@ -20,6 +23,8 @@ The game shows the same list under Menu → Credits.
 | Soil Cracked |  | Jungle floor | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Leafy Grass |  | Grassland | [Poly Haven](https://polyhaven.com/a/leafy_grass) | CC0 |
 | Quarry 02 (HDR) |  | Daytime lighting | [Poly Haven](https://polyhaven.com/a/quarry_02) | CC0 |
+| Universal Base Characters | Quaternius | The player character (bodies and hair) | [quaternius.com](https://quaternius.com) | CC0 |
+| Universal Animation Library 1 and 2 | Quaternius | Player animations | [quaternius.com](https://quaternius.com) | CC0 |
 
 CC0 assets need no attribution; Poly Haven appreciates a link.
 

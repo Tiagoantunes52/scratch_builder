@@ -25,6 +25,25 @@ export interface AssetManifest {
   environment?: { url: string; sunAzimuth: number; sunElevation: number } | null;
   /** One entry per asset in use. */
   credits?: AssetCredit[];
+  /** The animated player character (see scripts/build-character.mjs). */
+  character?: CharacterManifest;
+}
+
+export interface CharacterManifest {
+  /** Skinned bodies by body type; pelvisHeight is the pelvis bone's rest height. */
+  bodies: Record<string, { url: string; pelvisHeight: number }>;
+  /** Hair styles (node names) in Head-bone space, with the body each was made for. */
+  hair: { url: string; styles: Record<string, string> };
+  /** Clips on a bare skeleton, and how fast the moving ones travel (m/s). */
+  anims: { url: string; pelvisHeight: number; speeds: Record<string, number> };
+}
+
+/** Loaded character parts (only when the bodies and clips all loaded). */
+export interface CharacterAssets {
+  meta: CharacterManifest;
+  bodies: Record<string, THREE.Object3D>;
+  hair: THREE.Object3D | null;
+  clips: THREE.AnimationClip[];
 }
 
 export interface EnvironmentAsset {
@@ -78,6 +97,8 @@ export class AssetLibrary {
   private textures = new Map<string, THREE.Texture>();
   private materialCache = new Map<string, THREE.Material>();
   environment: EnvironmentAsset | null = null;
+  /** The animated player character, or null (the game then shows a placeholder). */
+  character: CharacterAssets | null = null;
 
   constructor(private readonly baseUrl = `${import.meta.env.BASE_URL}assets/`) {}
 
@@ -111,6 +132,16 @@ export class AssetLibrary {
       })),
     ];
 
+    const ch = this.manifest.character;
+    const parts: { bodies: Record<string, THREE.Object3D>; hair: THREE.Object3D | null; clips: THREE.AnimationClip[] | null } = { bodies: {}, hair: null, clips: null };
+    if (ch) {
+      for (const [body, b] of Object.entries(ch.bodies)) {
+        jobs.push({ label: `character ${body}`, run: async () => void (parts.bodies[body] = (await gltfLoader.loadAsync(this.baseUrl + b.url)).scene) });
+      }
+      jobs.push({ label: 'character hair', run: async () => void (parts.hair = (await gltfLoader.loadAsync(this.baseUrl + ch.hair.url)).scene) });
+      jobs.push({ label: 'character animations', run: async () => void (parts.clips = (await gltfLoader.loadAsync(this.baseUrl + ch.anims.url)).animations) });
+    }
+
     const env = this.manifest.environment;
     if (env) {
       jobs.push({
@@ -136,6 +167,9 @@ export class AssetLibrary {
         }
       }),
     );
+    if (ch && parts.clips && Object.keys(parts.bodies).length) {
+      this.character = { meta: ch, bodies: parts.bodies, hair: parts.hair, clips: parts.clips };
+    }
   }
 
   /** Credits for the art in use (empty when running on placeholder art). */

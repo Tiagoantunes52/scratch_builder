@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createRng } from '../../core/rng';
 import { propMaterial } from '../materials';
 import type { Shape } from '../Physics';
+import { getModel, hasModel } from './registry';
 import { beam, merge, paint, place } from './util';
 
 /** Placement data a piece is built from (also what gets saved). */
@@ -202,7 +203,48 @@ const campfire: PieceBuilder = (t) => {
   return { object: group, colliders: [{ kind: 'circle', x: t.x, z: t.z, r: 0.55, yMin: t.y - 0.2, yMax: t.y + 0.45 }], fire };
 };
 
-const leanTo: PieceBuilder = (t) => {
+/** Model key a loaded asset can bind to, to replace the lean-to's placeholder (see assets/bindings.ts). */
+export const LEAN_TO_ASSET = 'lean_to_asset';
+
+/**
+ * Lean-to: a ridge pole on two front posts, sloping down to the ground at the
+ * back (open at +Z). Uses the bound asset when it loaded, else a placeholder
+ * of the same size and shape.
+ */
+const leanTo: PieceBuilder = (t) => (hasModel(LEAN_TO_ASSET) ? leanToFromAsset(t) : leanToPlaceholder(t));
+
+function leanToFromAsset(t: PieceTransform): PieceBuild {
+  const model = getModel(LEAN_TO_ASSET);
+  const lod = new THREE.LOD();
+  model.lods.forEach((level, i) => {
+    const group = new THREE.Group();
+    for (const part of level.parts) {
+      // Shared with every other lean-to: never disposed with the piece.
+      part.geometry.userData.shared = true;
+      const mesh = new THREE.Mesh(part.geometry, part.material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    lod.addLevel(group, i === 0 ? 0 : model.lods[i - 1].maxDistance);
+  });
+  lod.position.set(t.x, t.y, t.z);
+  lod.rotation.y = t.rot;
+  // Front posts, and the low back of the slope (you can stand under the front half).
+  const colliders: Shape[] = [];
+  for (const [lx, lz, r, h] of [
+    [-1.6, 1.1, 0.1, 1.9],
+    [1.6, 1.1, 0.1, 1.9],
+    [-0.8, -1.0, 0.5, 0.75],
+    [0.8, -1.0, 0.5, 0.75],
+  ] as const) {
+    const w = toWorld(t, lx, lz);
+    colliders.push({ kind: 'circle', x: w.x, z: w.z, r, yMin: t.y - 0.2, yMax: t.y + h });
+  }
+  return { object: lod, colliders };
+}
+
+function leanToPlaceholder(t: PieceTransform): PieceBuild {
   const rng = createRng(81);
   const parts: THREE.BufferGeometry[] = [];
   const ridgeY = 1.7;
@@ -238,7 +280,7 @@ const leanTo: PieceBuilder = (t) => {
     colliders.push({ kind: 'circle', x: w.x, z: w.z, r, yMin: t.y - 0.2, yMax: t.y + (r > 0.2 ? 0.7 : ridgeY) });
   }
   return { object: meshOf(merge(parts), t), colliders };
-};
+}
 
 const BUILDERS: Record<string, PieceBuilder> = {
   platform,

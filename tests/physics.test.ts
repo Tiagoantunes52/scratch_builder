@@ -32,6 +32,28 @@ beforeAll(async () => {
 });
 
 describe('Physics (Rapier)', () => {
+  it('mesh colliders (big rocks) can be stood on and block walking', () => {
+    const physics = new PhysicsWorld(terrain(() => 0));
+    // A 4 × 4 m slab, 1 m high, as triangles: top plus four sides.
+    const v = [-2, 0, -2, 2, 0, -2, 2, 0, 2, -2, 0, 2, -2, 1, -2, 2, 1, -2, 2, 1, 2, -2, 1, 2];
+    const quads = [
+      [4, 7, 6, 5],
+      [0, 1, 5, 4],
+      [1, 2, 6, 5],
+      [2, 3, 7, 6],
+      [3, 0, 4, 7],
+    ];
+    const idx = quads.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+    physics.add({ kind: 'mesh', vertices: new Float32Array(v), indices: new Uint32Array(idx) }, 'scenery:test');
+    expect(physics.groundHeight(0, 0)).toBeCloseTo(1, 2);
+    const body = physics.createCharacter(CHAR);
+    body.teleport(-6, 0, 0);
+    walk(physics, body, [1, 0], 4, 2);
+    // Too high to step up (1 m > 0.45 m): stopped at the slab's side.
+    expect(body.feet.x).toBeLessThan(-2);
+    expect(body.feet.y).toBeLessThan(0.1);
+  });
+
   it('terrain collider matches the heightfield the mesh uses', () => {
     const hf = terrain((x, z) => Math.sin(x * 0.3) * 2 + Math.cos(z * 0.2) * 1.5);
     const physics = new PhysicsWorld(hf);
