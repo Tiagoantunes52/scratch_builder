@@ -19,6 +19,7 @@ export interface TerrainLayer {
 /**
  * Optional photo textures. Each one that is present switches on its layer:
  *   sand + seabed – beach and lagoon floor
+ *   grass         – grassland
  *   soil          – jungle floor
  *   rock          – rocky highlands and steep slopes (projected from the
  *                   sides on cliffs, so strata stay horizontal)
@@ -26,6 +27,7 @@ export interface TerrainLayer {
 export interface TerrainTextures {
   sand?: TerrainLayer;
   seabed?: TerrainLayer;
+  grass?: TerrainLayer;
   soil?: TerrainLayer;
   rock?: TerrainLayer;
 }
@@ -53,8 +55,8 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
   const n = hf.verts;
   const positions = new Float32Array(n * n * 3);
   let colors = new Float32Array(n * n * 3);
-  // How much each photo layer covers each vertex: sand, rock, soil.
-  let layers = new Float32Array(n * n * 3);
+  // How much each photo layer covers each vertex: sand, rock, soil, grass.
+  let layers = new Float32Array(n * n * 4);
   const c = new THREE.Color();
 
   for (let iz = 0; iz < n; iz++) {
@@ -71,7 +73,8 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
       const sand = biome === 'beach' || biome === 'shallows' || biome === 'deep' ? 1 : 0;
       const rock = Math.max(biome === 'rock' ? 1 : 0, h > 2 ? smoothstep(0.75, 1.15, slope) : 0);
       const soil = biome === 'jungle' ? 1 - rock : 0;
-      layers.set([sand, rock, soil], i * 3);
+      const grass = biome === 'grass' ? 1 - rock : 0;
+      layers.set([sand, rock, soil, grass], i * 4);
       switch (biome) {
         case 'deep':
           c.copy(PALETTE.seabed).lerp(PALETTE.deep, smoothstep(-2, -11, h));
@@ -133,22 +136,18 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
     for (let iz = 0; iz < n; iz++) {
       for (let ix = 0; ix < n; ix++) {
         let k = 0;
-        const o = (iz * n + ix) * 3;
+        const o = (iz * n + ix) * 4;
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
             const jx = ix + dx;
             const jz = iz + dz;
             if (jx < 0 || jz < 0 || jx >= n || jz >= n) continue;
-            const j = (jz * n + jx) * 3;
-            out[o] += layers[j];
-            out[o + 1] += layers[j + 1];
-            out[o + 2] += layers[j + 2];
+            const j = (jz * n + jx) * 4;
+            for (let c = 0; c < 4; c++) out[o + c] += layers[j + c];
             k++;
           }
         }
-        out[o] /= k;
-        out[o + 1] /= k;
-        out[o + 2] /= k;
+        for (let c = 0; c < 4; c++) out[o + c] /= k;
       }
     }
     layers = out;
@@ -171,7 +170,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.setAttribute('aLayers', new THREE.BufferAttribute(layers, 3));
+  geo.setAttribute('aLayers', new THREE.BufferAttribute(layers, 4));
   geo.setIndex(new THREE.BufferAttribute(indices, 1));
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
@@ -182,6 +181,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
   const sandOn = !!(t.sand && t.seabed);
   const defines: Record<string, string> = {};
   if (sandOn) defines.USE_SAND_TEX = '';
+  if (t.grass) defines.USE_GRASS_TEX = '';
   if (t.soil) defines.USE_SOIL_TEX = '';
   if (t.rock) defines.USE_ROCK_TEX = '';
   mat.customProgramCacheKey = () => `terrain|${Object.keys(defines).join(',')}`;
@@ -199,11 +199,12 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
       layerUniforms('Sand', t.sand);
       layerUniforms('Seabed', t.seabed);
     }
+    layerUniforms('Grass', t.grass);
     layerUniforms('Soil', t.soil);
     layerUniforms('Rock', t.rock);
     shader.defines = { ...shader.defines, ...defines };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorld;\nvarying vec3 vTerrainNormalW;\nattribute vec3 aLayers;\nvarying vec3 vLayers;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorld;\nvarying vec3 vTerrainNormalW;\nattribute vec4 aLayers;\nvarying vec4 vLayers;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvTerrainNormalW = normalize(mat3(modelMatrix) * objectNormal);\nvLayers = aLayers;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrainWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
@@ -212,7 +213,7 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
         `#include <common>
         varying vec3 vTerrainWorld;
         varying vec3 vTerrainNormalW;
-        varying vec3 vLayers; // sand, rock, soil
+        varying vec4 vLayers; // sand, rock, soil, grass
         #ifdef USE_SAND_TEX
           uniform sampler2D uSandMap;
           uniform sampler2D uSandNormal;
@@ -220,6 +221,11 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
           uniform sampler2D uSeabedMap;
           uniform sampler2D uSeabedNormal;
           uniform vec3 uSeabedAvg;
+        #endif
+        #ifdef USE_GRASS_TEX
+          uniform sampler2D uGrassMap;
+          uniform sampler2D uGrassNormal;
+          uniform vec3 uGrassAvg;
         #endif
         #ifdef USE_SOIL_TEX
           uniform sampler2D uSoilMap;
@@ -273,6 +279,19 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
             vec3 bed = texture2D(uSeabedMap, bedUv).rgb / uSeabedAvg;
             vec3 detail = clamp(mix(dry, bed, bedW), 0.0, 2.0);
             diffuseColor.rgb *= mix(vec3(1.0), detail, vLayers.x);
+          }
+        #endif
+        #ifdef USE_GRASS_TEX
+          // Leafy grass (2 m scan) as detail on the palette green, with a
+          // little of its own leaf-litter colour. Two scales hide the tiling.
+          vec2 grassUv = vTerrainWorld.xz * 0.5;
+          vec2 grassUv2 = mat2(0.8, 0.6, -0.6, 0.8) * vTerrainWorld.xz * 0.13 + 0.21;
+          if (vLayers.w > 0.01) {
+            vec3 grass = mix(texture2D(uGrassMap, grassUv).rgb, texture2D(uGrassMap, grassUv2).rgb, 0.4);
+            vec3 detail = clamp(grass / uGrassAvg, 0.0, 2.0);
+            float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / dot(uGrassAvg, vec3(0.2126, 0.7152, 0.0722));
+            vec3 grassColor = mix(diffuseColor.rgb * detail, grass * lum, 0.2);
+            diffuseColor.rgb = mix(diffuseColor.rgb, grassColor, vLayers.w);
           }
         #endif
         #ifdef USE_SOIL_TEX
@@ -335,6 +354,12 @@ export function buildTerrainMesh(hf: HeightField, textures: TerrainTextures | nu
             vec3 tn = normalize(mix(terrainNormalSample(uSandNormal, sandUv), terrainNormalSample(uSeabedNormal, bedUv), bedW));
             vec3 pw = terrainPerturb(terrainN, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), tn);
             normal = normalize(mix(normal, normalize((viewMatrix * vec4(pw, 0.0)).xyz), vLayers.x));
+          }
+        #endif
+        #ifdef USE_GRASS_TEX
+          if (vLayers.w > 0.01) {
+            vec3 pw = terrainPerturb(terrainN, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), terrainNormalSample(uGrassNormal, grassUv));
+            normal = normalize(mix(normal, normalize((viewMatrix * vec4(pw, 0.0)).xyz), vLayers.w));
           }
         #endif
         #ifdef USE_SOIL_TEX

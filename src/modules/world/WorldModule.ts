@@ -132,7 +132,13 @@ export class WorldModule implements GameModule, WorldService {
       map.anisotropy = normal.anisotropy = aniso;
       return { map, normal, average };
     };
-    const textures: TerrainTextures = { sand: layer('sand'), seabed: layer('seabed'), soil: layer('soil'), rock: layer('rock') };
+    const textures: TerrainTextures = {
+      sand: layer('sand'),
+      seabed: layer('seabed'),
+      grass: layer('grass'),
+      soil: layer('soil'),
+      rock: layer('rock'),
+    };
     return Object.values(textures).some(Boolean) ? textures : null;
   }
 

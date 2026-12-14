@@ -31,10 +31,19 @@ const OUT = 'public/assets';
  *   error    – how far simplification may move the surface (relative).
  *
  * fbx: the source is an FBX file with separate texture images.
- *   parts    – FBX mesh name → part name. Parts listed in `cutout` share an
- *              alpha-tested material (leaves); the rest are opaque.
+ *   parts     – FBX mesh name (or name prefix) → [part, material]. Part names
+ *               can key `ratio` above; several parts can share a material.
+ *   materials – per material: `color` image, optional `opacity` image (else
+ *               the colour image's own alpha), optional `normal` map,
+ *               `cutout` for alpha-tested leaves, and `roughness`.
  *   unitScale – to metres (3ds Max files are usually in centimetres).
  */
+const CORDYLINE_ATLAS = {
+  color: 'texturesfree/TexturesFREE/CordylineFREE_BaseColor.png',
+  opacity: 'texturesfree/TexturesFREE/CordylineFREE_Opacity.png',
+  normal: 'texturesfree/TexturesFREE/CordylineFREE_Normal.png',
+};
+
 const MODELS = [
   {
     name: 'island_tree',
@@ -63,16 +72,41 @@ const MODELS = [
     textureSize: 1024,
     fbx: {
       unitScale: 0.01,
-      color: 'texturesfree/TexturesFREE/CordylineFREE_BaseColor.png',
-      opacity: 'texturesfree/TexturesFREE/CordylineFREE_Opacity.png',
-      normal: 'texturesfree/TexturesFREE/CordylineFREE_Normal.png',
-      // Trunk, green leaves, and the skirt of dead leaves under the crown.
-      parts: { Bark: 'bark', Leaf: 'leaves', Vine: 'skirt' },
-      cutout: ['leaves', 'skirt'],
+      // Trunk, green leaves, and the skirt of dead leaves under the crown, all on one texture atlas.
+      parts: { Bark: ['bark', 'bark'], Leaf: ['leaves', 'leaves'], Vine: ['skirt', 'leaves'] },
+      materials: {
+        bark: { ...CORDYLINE_ATLAS, roughness: 0.9 },
+        leaves: { ...CORDYLINE_ATLAS, cutout: true, roughness: 0.7 },
+      },
     },
     lods: [
       { ratio: { default: 0.5, bark: 0.6 }, error: 0.004 },
       { ratio: { default: 0.1, skirt: 0.06, bark: 0.12 }, error: 0.05 },
+    ],
+  },
+  {
+    // "Free game ready palm" (FBX): a fan palm, already light (≈3,400 triangles).
+    name: 'fan_palm',
+    src: 'free-game-ready-palm/source/Palm.fbx',
+    textureSize: 1024,
+    fbx: {
+      // The file is ≈41 m tall in its own units; this makes an ≈8 m palm.
+      unitScale: 0.002,
+      parts: { PalmBark: ['bark', 'bark'], PalmLeaf: ['fronds', 'fronds'] },
+      materials: {
+        bark: {
+          color: 'free-game-ready-palm/textures/PalmBark_BaseColor.png',
+          normal: 'free-game-ready-palm/textures/PalmBark_Normal.png',
+          roughness: 0.85,
+        },
+        // The frond image carries its own alpha.
+        fronds: { color: 'free-game-ready-palm/textures/PalmLeaf_BaseColor.png', cutout: true, roughness: 0.7 },
+      },
+    },
+    lods: [
+      // The trunk is a near-straight cylinder with many rings: most can go.
+      { ratio: { default: 1, bark: 0.35 }, error: 0.004 },
+      { ratio: { default: 0.15, bark: 0.08 }, error: 0.08 },
     ],
   },
 ];
@@ -101,6 +135,9 @@ const TEXTURES = [
   // Megascans "Soil Cracked" (0.9 m scan with small sprouts): jungle floor.
   { name: 'soil_color', src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_BaseColor.jpg', size: 1024 },
   { name: 'soil_normal', src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_Normal.jpg', size: 1024 },
+  // Poly Haven "Leafy Grass" (2 m): grassland.
+  { name: 'grass_color', src: 'leafy_grass_2k.gltf/textures/leafy_grass_diff_2k.jpg', size: 1024 },
+  { name: 'grass_normal', src: 'leafy_grass_2k.gltf/textures/leafy_grass_nor_gl_2k.jpg', size: 1024 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -339,52 +376,83 @@ async function readFbx(src, cfg) {
   const f = cfg.fbx;
   const doc = new Document();
   const buffer = doc.createBuffer();
-  // Colour with the opacity map as its alpha channel, plus the normal map.
-  // (Separate steps: sharp runs removeAlpha after joinChannel, whatever the call order.)
-  const rgb = await sharp(join(SRC, f.color)).removeAlpha().png().toBuffer();
-  const meta = await sharp(rgb).metadata();
-  const alpha = await sharp(join(SRC, f.opacity)).resize(meta.width, meta.height).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
-  const rgba = await sharp(rgb).joinChannel(alpha.data, { raw: alpha.info }).png().toBuffer();
-  const normal = await sharp(join(SRC, f.normal)).removeAlpha().png().toBuffer();
-  const colorTex = doc.createTexture(`${cfg.name}_color`).setImage(new Uint8Array(rgba)).setMimeType('image/png');
-  const normalTex = doc.createTexture(`${cfg.name}_normal`).setImage(new Uint8Array(normal)).setMimeType('image/png');
-  const materials = {};
-  const material = (cutout) =>
-    (materials[cutout] ??= doc
-      .createMaterial(`${cfg.name}_${cutout ? 'leaves' : 'bark'}`)
-      .setBaseColorTexture(colorTex)
-      .setNormalTexture(normalTex)
+  // Images become textures once each, however many materials use them.
+  const textures = new Map();
+  const texture = async (key, name, make) => {
+    if (!textures.has(key)) textures.set(key, doc.createTexture(name).setImage(new Uint8Array(await make())).setMimeType('image/png'));
+    return textures.get(key);
+  };
+  // Alpha comes from `opacity` when given (so an atlas stays one texture even if
+  // some of its materials are opaque), else from the image itself for cutouts.
+  const colorTexture = (m, name) =>
+    texture(`${m.color}|${m.opacity ?? (m.cutout ? 'own alpha' : 'opaque')}`, `${cfg.name}_${name}_color`, async () => {
+      // Separate steps: sharp runs removeAlpha after joinChannel/resize, whatever the call order.
+      const rgb = await sharp(join(SRC, m.color)).removeAlpha().png().toBuffer();
+      if (!m.opacity) return m.cutout ? sharp(join(SRC, m.color)).ensureAlpha().png().toBuffer() : rgb;
+      const meta = await sharp(rgb).metadata();
+      const alpha = await sharp(join(SRC, m.opacity)).resize(meta.width, meta.height).extractChannel(0).raw().toBuffer({ resolveWithObject: true });
+      return sharp(rgb).joinChannel(alpha.data, { raw: alpha.info }).png().toBuffer();
+    });
+  const materials = new Map();
+  const material = async (name) => {
+    if (materials.has(name)) return materials.get(name);
+    const m = f.materials[name];
+    if (!m) throw new Error(`${cfg.name}: material "${name}" is not in fbx.materials`);
+    const mat = doc
+      .createMaterial(`${cfg.name}_${name}`)
+      .setBaseColorTexture(await colorTexture(m, name))
       .setMetallicFactor(0)
-      .setRoughnessFactor(cutout ? 0.7 : 0.9)
-      .setAlphaMode(cutout ? 'MASK' : 'OPAQUE')
+      .setRoughnessFactor(m.roughness ?? 0.9)
+      .setAlphaMode(m.cutout ? 'MASK' : 'OPAQUE')
       .setAlphaCutoff(0.5)
-      .setDoubleSided(cutout));
+      .setDoubleSided(!!m.cutout);
+    if (m.normal) mat.setNormalTexture(await texture(m.normal, `${cfg.name}_${name}_normal`, () => sharp(join(SRC, m.normal)).removeAlpha().png().toBuffer()));
+    materials.set(name, mat);
+    return mat;
+  };
+  // Exact FBX mesh name first, else the longest matching name prefix.
+  const partFor = (meshName) => {
+    const key = Object.keys(f.parts)
+      .filter((k) => meshName === k || meshName.startsWith(k))
+      .sort((a, b) => b.length - a.length)[0];
+    return key && f.parts[key];
+  };
 
   const mesh = doc.createMesh(cfg.name);
   const toMetres = new THREE.Matrix4().makeScale(f.unitScale ?? 1, f.unitScale ?? 1, f.unitScale ?? 1);
   const v = new THREE.Vector3();
-  root.traverse((o) => {
-    if (!o.isMesh) return;
-    const part = f.parts[o.name];
+  const meshes = [];
+  root.traverse((o) => o.isMesh && meshes.push(o));
+  // One primitive per part: FBX files often split a part into many meshes (one per leaf).
+  const byPart = new Map();
+  for (const o of meshes) {
+    const part = partFor(o.name);
     if (!part) {
       console.warn(`  ! ${cfg.name}: ignoring FBX mesh "${o.name}" (not in fbx.parts)`);
-      return;
+      continue;
     }
     const g = o.geometry;
     const p = g.attributes.position;
     const world = o.matrixWorld.clone().premultiply(toMetres);
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
-    const m = { pos: new Float32Array(p.count * 3), nor: new Float32Array(p.count * 3), uv: new Float32Array(p.count * 2) };
+    const acc = byPart.get(part[0]) ?? { material: part[1], pos: [], nor: [], uv: [], idx: [] };
+    const base = acc.pos.length / 3;
     for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(world).toArray(m.pos, i * 3);
-      v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(normalMatrix).normalize().toArray(m.nor, i * 3);
+      v.fromBufferAttribute(p, i).applyMatrix4(world);
+      acc.pos.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(normalMatrix).normalize();
+      acc.nor.push(v.x, v.y, v.z);
       // FBX UVs start at the bottom of the image, glTF UVs at the top.
-      m.uv[i * 2] = g.attributes.uv.getX(i);
-      m.uv[i * 2 + 1] = 1 - g.attributes.uv.getY(i);
+      acc.uv.push(g.attributes.uv.getX(i), 1 - g.attributes.uv.getY(i));
     }
-    m.idx = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
-    mesh.addPrimitive(writePrim(doc, buffer, m, material(!!f.cutout?.includes(part))).setName(part));
-  });
+    const count = g.index ? g.index.count : p.count;
+    for (let i = 0; i < count; i++) acc.idx.push(base + (g.index ? g.index.getX(i) : i));
+    byPart.set(part[0], acc);
+  }
+  for (const [part, acc] of byPart) {
+    const m = { pos: Float32Array.from(acc.pos), nor: Float32Array.from(acc.nor), uv: Float32Array.from(acc.uv), idx: Uint32Array.from(acc.idx) };
+    mesh.addPrimitive(writePrim(doc, buffer, m, await material(acc.material)).setName(part));
+  }
   doc.createScene().addChild(doc.createNode(cfg.name).setMesh(mesh));
   return doc;
 }

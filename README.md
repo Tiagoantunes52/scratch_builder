@@ -132,10 +132,12 @@ Content refers to models **by name** (`palm`, `hardwood`, …). A name resolves 
 Assets in use (see `public/assets/CREDITS.md` for sources and licences):
 
 - **Island Tree 03** (Poly Haven) is the jungle hardwood tree, with two levels of detail.
+- **Free Game Ready Palm** (FBX, a fan palm) is used for all palms, with two levels of detail.
 - **Cordyline indivisa** (Fab, FBX) is the cabbage tree, with two levels of detail.
 - **Anthurium** (Poly Haven) is jungle undergrowth, in three variants.
 - Terrain photo layers, each adding detail on top of the game's own colours:
   - **Thai Rippled Sand** (Megascans) on the beach, and **Aerial Beach 01** (Poly Haven) on the wet sand and lagoon floor.
+  - **Leafy Grass** (Poly Haven) on the grassland.
   - **Soil Cracked** (Megascans) on the jungle floor.
   - **Layered Rock Cliff** (Megascans) on the rocky highlands and steep slopes. It's projected from the sides on cliffs, so the strata stay horizontal.
 - **Quarry 02** HDR (Poly Haven) gives image-based daytime lighting, turned to match the game's sun.
@@ -146,8 +148,8 @@ Each terrain layer is optional: if its textures are missing, that ground keeps i
 
 Downloaded scans are far too heavy for a browser. The island tree alone is 2 million triangles and 4K textures. `scripts/build-assets.mjs` converts them into web-ready versions:
 
-- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the cabbage tree from 14,900 to 7,900 and 1,400.
-- **FBX models** (e.g. from 3ds Max) are converted to glTF on the way in. Their 3ds Max/V-Ray materials don't carry over, so you name the colour, opacity and normal images in the model's `fbx` entry.
+- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the cabbage tree from 14,900 to 7,900 and 1,400; the palm from 3,400 to 2,350 and 780.
+- **FBX models** (from 3ds Max, Sketchfab, etc.) are converted to glTF on the way in. Their original materials don't carry over, so you name the colour, opacity and normal images for each material in the model's `fbx` entry (see the palm and cabbage tree in `MODELS`).
 - **Textures:** resized and converted to WebP. Normal maps must be OpenGL-style (Poly Haven and Megascans downloads already are, "ue" packs included); add `flipGreen: true` for a DirectX-style one.
 - **Geometry:** compressed with meshopt.
 - **HDR:** downsampled, and its sun position recorded.

@@ -22,6 +22,13 @@
         "cordyline"
       ],
       "lods": 2
+    },
+    "fan_palm": {
+      "url": "models/fan_palm.glb",
+      "variants": [
+        "fan_palm"
+      ],
+      "lods": 2
     }
   },
   "textures": {
@@ -87,6 +94,22 @@
         0.2121,
         0.21,
         0.8331
+      ]
+    },
+    "grass_color": {
+      "url": "textures/grass_color.webp",
+      "average": [
+        0.3099,
+        0.2287,
+        0.1002
+      ]
+    },
+    "grass_normal": {
+      "url": "textures/grass_normal.webp",
+      "average": [
+        0.2137,
+        0.2146,
+        0.7561
       ]
     }
   },
