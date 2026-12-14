@@ -1,0 +1,41 @@
+import type * as THREE from 'three';
+
+export interface InteractionOption {
+  /** Verb shown in the prompt, e.g. "Chop". */
+  label: string;
+  available: boolean;
+  /** Why it isn't available, e.g. "needs Stone Axe". */
+  reason?: string;
+  /** Seconds of work before `perform` runs (0 = instant). */
+  duration: number;
+  anim?: 'work' | 'gather' | 'drink' | 'none';
+  perform(): void;
+}
+
+export interface Interactable {
+  /** Stable id, used to keep the same target highlighted between frames. */
+  key: string;
+  title: string;
+  position: THREE.Vector3;
+  /** Index 0 → primary key (E), index 1 → secondary key (Q). */
+  options: InteractionOption[];
+}
+
+/** Anything that can offer interactions near the player implements this. */
+export interface InteractionProvider {
+  candidates(origin: THREE.Vector3, radius: number): Interactable[];
+}
+
+export interface WorkRequest {
+  label: string;
+  duration: number;
+  anim?: 'work' | 'gather' | 'drink' | 'none';
+  onComplete(): void;
+  onCancel?(): void;
+}
+
+export interface WorkState {
+  label: string;
+  elapsed: number;
+  duration: number;
+}

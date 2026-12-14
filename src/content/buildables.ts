@@ -1,0 +1,97 @@
+import type { BuildableDef } from './types';
+
+export const BUILDABLES: BuildableDef[] = [
+  {
+    id: 'campfire',
+    name: 'Campfire',
+    icon: '🔥',
+    description: 'Light at night and a place to cook.',
+    cost: [
+      { item: 'stone', count: 5 },
+      { item: 'stick', count: 3 },
+    ],
+    placement: 'free',
+    model: 'campfire',
+    station: 'campfire',
+  },
+  {
+    id: 'lean_to',
+    name: 'Lean-to',
+    icon: '⛺',
+    description: 'A simple shelter. Sleep here through the night.',
+    cost: [
+      { item: 'stick', count: 6 },
+      { item: 'palm_frond', count: 6 },
+      { item: 'cordage', count: 2 },
+    ],
+    placement: 'free',
+    model: 'lean_to',
+  },
+  {
+    id: 'platform',
+    name: 'Stilt Platform',
+    icon: '🟫',
+    description: 'A raised floor on hardwood stilts. Works over shallow water.',
+    cost: [
+      { item: 'hardwood_log', count: 2 },
+      { item: 'palm_log', count: 2 },
+      { item: 'cordage', count: 2 },
+    ],
+    placement: 'platform',
+    model: 'platform',
+    requires: 'first_shelter',
+  },
+  {
+    id: 'wall',
+    name: 'Log Wall',
+    icon: '🧱',
+    description: 'Snaps to the edge of a platform.',
+    cost: [
+      { item: 'palm_log', count: 2 },
+      { item: 'cordage', count: 1 },
+    ],
+    placement: 'edge',
+    model: 'wall',
+    requires: 'first_shelter',
+  },
+  {
+    id: 'doorway',
+    name: 'Doorway',
+    icon: '🚪',
+    description: 'A wall with an opening.',
+    cost: [
+      { item: 'palm_log', count: 1 },
+      { item: 'cordage', count: 1 },
+    ],
+    placement: 'edge',
+    model: 'doorway',
+    requires: 'first_shelter',
+  },
+  {
+    id: 'roof',
+    name: 'Thatch Roof',
+    icon: '🛖',
+    description: 'Covers one platform tile.',
+    cost: [
+      { item: 'palm_frond', count: 8 },
+      { item: 'stick', count: 3 },
+      { item: 'cordage', count: 1 },
+    ],
+    placement: 'roof',
+    model: 'roof',
+    requires: 'first_shelter',
+  },
+  {
+    id: 'steps',
+    name: 'Steps',
+    icon: '🪜',
+    description: 'Leads from a platform edge down to the ground.',
+    cost: [
+      { item: 'palm_log', count: 2 },
+      { item: 'stick', count: 2 },
+    ],
+    placement: 'ramp',
+    model: 'steps',
+    requires: 'first_shelter',
+  },
+];

@@ -1,0 +1,198 @@
+import * as THREE from 'three';
+import type { GameContext, GameModule } from '../../core/Module';
+import { Tokens, type PlayerService, type TimeService, type WorldService } from '../../services';
+import type { HeightField } from '../../world/HeightField';
+import { InstancedLayer } from '../../world/InstancedLayer';
+import { generateIsland, type DecorKind, type DecorPlacement, type IslandData } from '../../world/IslandGenerator';
+import { LightPool } from '../../world/LightPool';
+import { propMaterial, sharedUniforms } from '../../world/materials';
+import { getNatureModel } from '../../world/models/nature';
+import { getModel, hasModel } from '../../world/models/registry';
+import { PhysicsWorld } from '../../world/Physics';
+import { DayNightRig } from '../../world/Sky';
+import { buildTerrainMesh, type TerrainTextures, type TerrainUniforms } from '../../world/TerrainMesh';
+import { buildWater, createHeightTexture, type WaterUniforms } from '../../world/Water';
+import { waveHeight } from '../../world/waves';
+
+/** How each kind of ground decoration is drawn. */
+const DECOR: Record<DecorKind, { sway: number; drawDistance: number; shadow?: boolean; fallback?: string }> = {
+  grass: { sway: 2.2, drawDistance: 75 },
+  fern: { sway: 1.2, drawDistance: 110 },
+  flower: { sway: 1.5, drawDistance: 70 },
+  shell: { sway: 0, drawDistance: 55 },
+  pebble: { sway: 0, drawDistance: 60 },
+  // Real plant scans when loaded; ferns stand in for them otherwise.
+  anthurium: { sway: 0.6, drawDistance: 80, fallback: 'fern' },
+};
+
+/** Generates the island and owns terrain, water, sky, lighting and physics. */
+export class WorldModule implements GameModule, WorldService {
+  readonly id = 'world';
+  island!: IslandData;
+  physics!: PhysicsWorld;
+  lights!: LightPool;
+  private ctx!: GameContext;
+  private time!: TimeService;
+  private player?: PlayerService;
+  private rig!: DayNightRig;
+  private terrainUniforms!: TerrainUniforms;
+  private ocean!: WaterUniforms;
+  private pool!: WaterUniforms;
+  private decor: InstancedLayer[] = [];
+  private elapsed = 0;
+
+  get heightfield(): HeightField {
+    return this.island.heightfield;
+  }
+
+  init(ctx: GameContext): void {
+    this.ctx = ctx;
+    this.time = ctx.services.get(Tokens.time);
+    const { scene, config } = ctx;
+
+    this.island = generateIsland(ctx.state.seed, ctx.content.nodes.all(), config.world);
+    const hf = this.island.heightfield;
+    this.physics = new PhysicsWorld(hf);
+
+    const terrain = buildTerrainMesh(hf, this.terrainTextures(ctx));
+    this.terrainUniforms = terrain.uniforms;
+    scene.add(terrain.mesh);
+
+    const heightTex = createHeightTexture(hf);
+    const ocean = buildWater(hf, heightTex, {
+      colors: { shallow: '#36dccb', mid: '#0aa6bd', deep: '#07467a' },
+    });
+    this.ocean = ocean.uniforms;
+    // The wave grid follows the camera (snapped, so waves don't shimmer).
+    ocean.mesh.onBeforeRender = (_r, _s, camera) => {
+      this.ocean.uGridOrigin.value.set(Math.round(camera.position.x * 4) / 4, Math.round(camera.position.z * 4) / 4);
+    };
+    scene.add(ocean.mesh);
+
+    const { spring } = this.island;
+    const pool = buildWater(hf, heightTex, {
+      colors: { shallow: '#5cc4bb', mid: '#2b97a3', deep: '#1d6f86' },
+      foam: 0.35,
+      waves: false,
+      geometry: new THREE.CircleGeometry(spring.radius + 2.5, 32).rotateX(-Math.PI / 2),
+    });
+    this.pool = pool.uniforms;
+    this.pool.uWaterLevel.value = spring.surfaceY;
+    this.pool.uGridOrigin.value.set(spring.x, spring.z);
+    scene.add(pool.mesh);
+    this.addSpringRocks(scene);
+
+    this.addDecor(scene);
+    this.rig = new DayNightRig(scene);
+    this.lights = new LightPool(scene, 4);
+    const env = ctx.services.tryGet(Tokens.assets)?.environment;
+    if (env) {
+      const pmrem = new THREE.PMREMGenerator(ctx.renderer);
+      this.rig.useEnvironment(scene, pmrem.fromEquirectangular(env.texture).texture, env.sunAzimuth);
+      pmrem.dispose();
+    }
+
+    ctx.services.provide(Tokens.world, this);
+  }
+
+  start(ctx: GameContext): void {
+    this.player = ctx.services.tryGet(Tokens.player);
+  }
+
+  private addSpringRocks(scene: THREE.Scene) {
+    const { spring } = this.island;
+    const hf = this.island.heightfield;
+    const count = 16;
+    const mesh = new THREE.InstancedMesh(getNatureModel('stone'), propMaterial(0), count);
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const r = spring.radius + 0.9 + Math.sin(i * 7.1) * 0.3;
+      const x = spring.x + Math.cos(a) * r;
+      const z = spring.z + Math.sin(a) * r;
+      const s = 2.2 + Math.abs(Math.sin(i * 3.3)) * 1.4;
+      m.compose(new THREE.Vector3(x, hf.heightAt(x, z) - 0.05, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a * 3, 0)), new THREE.Vector3(s, s, s));
+      mesh.setMatrixAt(i, m);
+    }
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+  }
+
+  private terrainTextures(ctx: GameContext): TerrainTextures | null {
+    const assets = ctx.services.tryGet(Tokens.assets);
+    const sand = assets?.texture('sand_color');
+    const sandNormal = assets?.texture('sand_normal');
+    const seabed = assets?.texture('seabed_color');
+    const seabedNormal = assets?.texture('seabed_normal');
+    if (!assets || !sand || !sandNormal || !seabed || !seabedNormal) return null;
+    const aniso = ctx.renderer.capabilities.getMaxAnisotropy();
+    for (const t of [sand, sandNormal, seabed, seabedNormal]) t.anisotropy = Math.min(8, aniso);
+    return {
+      sand,
+      sandNormal,
+      sandAverage: assets.averageColor('sand_color')!,
+      seabed,
+      seabedNormal,
+      seabedAverage: assets.averageColor('seabed_color')!,
+    };
+  }
+
+  private addDecor(scene: THREE.Scene) {
+    // Group placements by kind and variant; each group becomes one chunked layer.
+    const groups = new Map<string, { kind: DecorKind; variant: number; list: DecorPlacement[] }>();
+    for (const d of this.island.decor) {
+      const key = `${d.kind}#${d.variant}`;
+      if (!groups.has(key)) groups.set(key, { kind: d.kind, variant: d.variant, list: [] });
+      groups.get(key)!.list.push(d);
+    }
+    for (const [key, g] of groups) {
+      const cfg = DECOR[g.kind];
+      const modelKey = hasModel(key) ? key : g.kind;
+      const model = getModel(modelKey, cfg.sway, cfg.fallback);
+      const items = g.list.map((d) => ({ x: d.x, y: d.y - 0.02, z: d.z, rot: d.rot, scale: d.scale }));
+      const layer = new InstancedLayer(model, items, { drawDistance: cfg.drawDistance, castShadow: cfg.shadow, name: `decor:${key}` });
+      scene.add(layer.group);
+      this.decor.push(layer);
+    }
+  }
+
+  waterLevel(): number {
+    return this.time.tideLevel;
+  }
+
+  /** Height of the moving sea surface (tide + waves) at a point. */
+  surfaceAt(x: number, z: number): number {
+    const level = this.waterLevel();
+    const hf = this.heightfield;
+    return level + waveHeight(x, z, this.elapsed, (px, pz) => Math.max(0, level - hf.heightAt(px, pz)));
+  }
+
+  waterDepthAt(x: number, z: number): number {
+    return Math.max(0, this.surfaceAt(x, z) - this.heightfield.heightAt(x, z));
+  }
+
+  update(dt: number): void {
+    this.elapsed += dt;
+    sharedUniforms.uTime.value = this.elapsed;
+    const level = this.waterLevel();
+    this.ocean.uWaterLevel.value = level;
+    this.terrainUniforms.uWaterLevel.value = level;
+    // Move the physics world forward (applies the player's last move).
+    this.physics.step(dt);
+  }
+
+  lateUpdate(): void {
+    const focus = this.player?.position ?? new THREE.Vector3();
+    for (const layer of this.decor) layer.update(this.ctx.camera.position);
+    this.rig.update(this.time.hours, focus, this.ctx.camera.position);
+    this.terrainUniforms.uDaylight.value = this.rig.daylight;
+    for (const w of [this.ocean, this.pool]) {
+      w.uSunDir.value.copy(this.rig.sunDir);
+      w.uSunColor.value.copy(this.rig.sunColor).multiplyScalar(this.rig.daylight);
+      w.uSkyColor.value.copy(this.rig.skyColor);
+      w.uLightTint.value.copy(this.rig.lightTint);
+    }
+    this.lights.update(focus);
+  }
+}

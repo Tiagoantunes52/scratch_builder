@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import { CONFIG } from '../src/config';
+import { NODES } from '../src/content/nodes';
+import { generateIsland } from '../src/world/IslandGenerator';
+
+const SEEDS = [1, 7, 42, 1337, 98765, 2026, 31337, 424242, 8675309, 123456789];
+
+describe('Island generation', () => {
+  it('is deterministic for a seed', () => {
+    const a = generateIsland(1337, NODES, CONFIG.world);
+    const b = generateIsland(1337, NODES, CONFIG.world);
+    expect(a.spawn).toEqual(b.spawn);
+    expect(a.nodes.length).toBe(b.nodes.length);
+    expect(a.heightfield.heights[12345]).toBe(b.heightfield.heights[12345]);
+  });
+
+  for (const seed of SEEDS) {
+    it(`seed ${seed}: playable island`, () => {
+      const isl = generateIsland(seed, NODES, CONFIG.world);
+      const hf = isl.heightfield;
+
+      // Spawn on dry beach, above high tide.
+      const spawnH = hf.heightAt(isl.spawn.x, isl.spawn.z);
+      expect(spawnH).toBeGreaterThan(CONFIG.time.tideAmplitude);
+      expect(spawnH).toBeLessThan(3.5);
+
+      // Spring inland, pool below its rim.
+      expect(isl.spring.surfaceY).toBeGreaterThan(2);
+      expect(hf.heightAt(isl.spring.x, isl.spring.z)).toBeLessThan(isl.spring.surfaceY);
+
+      // Every node type appears, and starter resources are near the spawn.
+      const counts = new Map<string, number>();
+      isl.nodes.forEach((n) => counts.set(n.type, (counts.get(n.type) ?? 0) + 1));
+      for (const def of NODES) {
+        expect(counts.get(def.id) ?? 0, def.id).toBeGreaterThan(def.spawn.at ? 0 : Math.min(5, def.spawn.count * 0.3));
+      }
+      for (const def of NODES.filter((d) => d.spawn.nearSpawn)) {
+        const near = isl.nodes.filter((n) => n.type === def.id && Math.hypot(n.x - isl.spawn.x, n.z - isl.spawn.z) <= def.spawn.nearSpawn!.radius * 1.5);
+        expect(near.length, `${def.id} near spawn`).toBeGreaterThanOrEqual(Math.min(2, def.spawn.nearSpawn!.count));
+      }
+
+      // Tide pools sit in the intertidal zone so tides matter.
+      for (const n of isl.nodes.filter((n) => n.type === 'shellfish')) {
+        expect(n.y).toBeGreaterThan(-CONFIG.time.tideAmplitude - 0.1);
+        expect(n.y).toBeLessThan(CONFIG.time.tideAmplitude);
+      }
+
+      // Heights are finite and the open ocean surrounds the island.
+      expect(hf.heights.every(Number.isFinite)).toBe(true);
+      expect(hf.heightAt(hf.half - 2, 0)).toBeLessThan(-2);
+    });
+  }
+});

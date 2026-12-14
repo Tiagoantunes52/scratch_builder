@@ -1,0 +1,226 @@
+# 🌴 Scratch Builder
+
+A 3D homestead builder set on a tropical island, made with **Three.js + TypeScript + Vite**.
+You wash ashore with a few stones, sticks and some plant fiber, then gather, craft and build your way up to a stilt house in the lagoon.
+
+This is the **base game**. It's built to grow: every feature is a separate module, and all content (items, recipes, resources, buildings, milestones) is plain data.
+
+---
+
+## Running it
+
+Requires **Node.js 22.12 or newer** (`node -v` to check; if your distro's version is older, install a newer one with [nvm](https://github.com/nvm-sh/nvm)).
+
+```bash
+npm install
+npm run dev        # opens http://localhost:5173
+```
+
+Other scripts:
+
+| Command             | What it does                                   |
+| ------------------- | ---------------------------------------------- |
+| `npm test`          | Unit tests (inventory, crafting, building grid, saves, island generation, waves, physics) |
+| `npm run typecheck` | TypeScript check                               |
+| `npm run build`     | Typecheck + production build into `dist/`      |
+| `npm run preview`   | Serve the production build                     |
+| `npm run assets`    | Rebuild web-ready art from `assets-src/` (see Asset pipeline) |
+
+Useful URL options while developing:
+
+- `?seed=1234`: start a fresh island with a specific seed (the same seed always gives the same island)
+- `?continue`: skip the start screen and load the save
+
+In the browser console, `__game` is the running game and `__tokens` the service tokens, e.g.
+`__game.ctx.services.get(__tokens.inventory).give('palm_log', 10)`.
+
+## Controls
+
+| Key            | Action                                  |
+| -------------- | --------------------------------------- |
+| W A S D        | Move (Shift sprints, Space jumps)       |
+| Drag mouse     | Turn the camera; wheel zooms            |
+| E / Q          | Main / second action on what you face   |
+| F              | Eat or drink the most useful food       |
+| I or Tab       | Bag & crafting                          |
+| B              | Build menu                              |
+| R / X          | Rotate / remove a piece while building  |
+| Esc            | Cancel, or open the pause menu          |
+
+## What's in the base game
+
+- **Procedural island** (seeded): beach, a wide shallow lagoon with sandbars, grassland, jungle, and rocky highlands around an old volcanic peak, plus a freshwater spring inland.
+- **Day/night cycle** (16 real minutes per day) and **real tides** (two highs and two lows a day). Tide pools with shellfish can only be reached at low tide.
+- **Rolling ocean waves** that calm down over the shallow lagoon, with whitecaps and shore foam. When you swim, you ride the same waves you see.
+- **Physics engine** (Rapier): solid buildings, trees and rocks, slopes too steep to walk up, and steps you can climb.
+- **Needs**: hunger and thirst drain slowly. If they run out you lose health, and at zero you collapse and wake up at home the next morning. Nothing is lost.
+- **Gathering** with tool tiers: bare hands → stone axe (palms) → flint axe (hardwood) and flint spear (fishing).
+- **Crafting**, including recipes that need a campfire nearby.
+- **Building**: a campfire and a lean-to placed anywhere, plus grid-snapped **stilt platforms** (they work over shallow water), log walls, doorways, thatch roofs and steps. Pieces snap to each other, and removing a piece refunds half its cost.
+- **Milestones** that guide you (the current one is shown top-left), unlock content, and fire an event future puzzles can hook into.
+- **Saving**: automatic every minute, when you sleep, and when the tab is hidden. Saves are versioned, with migrations.
+
+---
+
+## Architecture
+
+```
+src/
+  main.ts               start screen, creates the Game
+  config.ts             all tuning numbers (day length, tides, speeds, needs…)
+  services.ts           service interfaces + tokens shared by modules
+  core/                 engine-level code, no gameplay
+    Game.ts             renderer, scene, loop, module lifecycle
+    Module.ts           GameModule interface + GameContext
+    EventBus.ts         typed events  (event list: core/events.ts)
+    Services.ts         typed service registry
+    SaveManager.ts      versioned saves, per-module slices, migrations
+    Input.ts            key bindings, mouse drag/click
+  content/              DATA ONLY: items, recipes, nodes, buildables, milestones
+  modules/              one folder per feature (time, world, player, needs,
+                        inventory, resources, interaction, crafting, building,
+                        progression)
+  world/                island generation, terrain, water, sky, physics, models
+  ui/                   HTML overlay: HUD, panels, toasts
+  assets/               asset loading + which asset replaces which model
+public/assets/          optimised models, textures, HDR (made by the pipeline)
+scripts/build-assets.mjs  asset pipeline
+tests/                  Vitest unit tests for the pure logic
+```
+
+### Modules
+
+Every feature is a `GameModule` (see `core/Module.ts`) with a simple lifecycle:
+
+1. `init(ctx)`: create objects and `provide` services.
+2. `load(data)`: only when continuing, restores this module's save slice.
+3. `start(ctx)`: every service exists now, so wire things together.
+4. `update(dt)` / `lateUpdate(dt)` every frame.
+5. `save()`: returns a JSON slice, stored under the module's `id`.
+
+The module list lives in `src/modules/index.ts`. **Adding a feature = writing a module and adding it to that list.**
+
+### Talking between modules
+
+- **Services** for direct calls: `ctx.services.get(Tokens.inventory).give('stone', 2)`. Modules depend on the *interfaces* in `services.ts`, never on each other's classes.
+- **Events** for reactions: `ctx.events.on('progression:milestone', …)`. Emitters don't know who's listening.
+- **Interaction providers**: anything can add things the player can interact with (`interaction.addProvider(...)`). Resource nodes and buildings already do. NPCs or puzzle objects would too.
+
+### Content is data
+
+| To add…              | Edit                       | Notes |
+| -------------------- | -------------------------- | ----- |
+| an item              | `content/items.ts`         | `food` makes it edible, `tool` makes it a tool |
+| a recipe             | `content/recipes.ts`       | optional `station` and `requires` (milestone) |
+| a resource           | `content/nodes.ts`         | `spawn` rules place it automatically on every island; up to two actions (E/Q) |
+| a building piece     | `content/buildables.ts`    | pick a `placement` (`free`, `platform`, `edge`, `roof`, `ramp`) and a `model` |
+| a milestone          | `content/milestones.ts`    | `check(stats)` decides when it completes |
+
+The content is validated at startup (`Content.validate()`), so a typo in an item id fails loudly instead of silently.
+
+### Models and art assets
+
+Content refers to models **by name** (`palm`, `hardwood`, …). A name resolves to a real asset when one is bound to it, and to a generated placeholder otherwise. The game still runs if `public/assets/` is missing.
+
+| What | Where |
+| ---- | ----- |
+| Placeholder models | `world/models/nature.ts`, `world/models/pieces.ts` |
+| Which asset replaces which model | `src/assets/bindings.ts` |
+| Loading (with progress bar) | `src/assets/AssetLibrary.ts`, reads `public/assets/assets.json` |
+| Drawing many copies (chunks, LODs, culling) | `world/InstancedLayer.ts` |
+
+Assets in use (see `public/assets/CREDITS.md` for sources and licences):
+
+- **Island Tree 03** (Poly Haven) is the jungle hardwood tree, with two levels of detail.
+- **Anthurium** (Poly Haven) is jungle undergrowth, in three variants.
+- **Thai Rippled Sand** (Megascans) textures the beach, and **Aerial Beach 01** (Poly Haven) the wet sand and lagoon floor. Both add detail on top of the game's own colours.
+- **Quarry 02** HDR (Poly Haven) gives image-based daytime lighting, turned to match the game's sun.
+
+### Asset pipeline
+
+Downloaded scans are far too heavy for a browser. The island tree alone is 2 million triangles and 4K textures. `scripts/build-assets.mjs` converts them into web-ready versions:
+
+- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far.
+- **Textures:** resized and converted to WebP. The Unreal-style normal map is converted for three.js.
+- **Geometry:** compressed with meshopt.
+- **HDR:** downsampled, and its sun position recorded.
+- **Manifest:** everything is listed in `public/assets/assets.json`.
+
+To rebuild, or after downloading more assets:
+
+```bash
+mkdir -p assets-src && cd assets-src
+for z in ~/Downloads/*.zip; do unzip -o "$z" -d "$(basename "$z" .zip)"; done
+cp ~/Downloads/*.hdr .
+cd .. && npm run assets
+```
+
+To add a new asset:
+
+1. Add it to `MODELS` or `TEXTURES` in `scripts/build-assets.mjs`.
+2. Run `npm run assets`.
+3. Bind it to a model name in `src/assets/bindings.ts`.
+
+`assets-src/` is git-ignored; only the optimised output in `public/assets/` belongs in the repo.
+
+Performance tricks already in place:
+
+- Near trees use the detailed version, far ones the light version.
+- Shadows always come from the light version, using shadow-only copies on their own render layer.
+- Grass and plants are grouped into chunks that disappear past a set distance.
+
+### Water and waves
+
+Waves are a sum of five **Gerstner waves** (`world/waves.ts`). The same list drives two things:
+
+- the water shader (`world/Water.ts`), which moves the ocean surface on the GPU;
+- `waveHeight()` on the CPU, which gives gameplay the exact height of that surface.
+
+So anything that asks `world.surfaceAt(x, z)` (swimming, the camera, later boats or floating items) matches what's on screen. Waves shrink with depth, so the lagoon stays calm and the open sea rolls. The ocean is a round mesh that follows the camera, dense up close and sparse far away.
+
+To change the sea, edit `WAVES` in `world/waves.ts` (direction, steepness, wavelength). The steepness values must add up to less than 1, or crests fold over themselves. They add up to 0.29 now; staying well under 1 also keeps `waveHeight()` accurate.
+
+### Physics
+
+`world/Physics.ts` wraps [Rapier](https://rapier.rs), a WebAssembly physics engine:
+
+- The terrain is a heightfield collider built from the island's own heights.
+- Trees, rocks and building pieces add colliders (`physics.add(shape, owner)`); removing a piece removes its collider.
+- The player is a capsule moved by Rapier's character controller. That handles walls, climbing steps (up to `stepHeight`), refusing slopes steeper than `maxSlopeDeg`, and sticking to the ground going downhill. All three are set in `config.ts`.
+- Queries: `raycast`, `groundHeight`, `overlapsCircle` and `ownersInBox`. Building placement uses these.
+
+Rapier loads in parallel with the art at startup and ships as its own file (about 1.7 MB gzipped), so it doesn't slow down the first page load. The world steps it once per frame from `WorldModule.update()`. Dynamic bodies (falling trees, floating crates) can be added later through the same `PhysicsWorld`.
+
+### Saves
+
+`SaveManager` stores `{ version, seed, modules: { [id]: slice } }`. The island is regenerated from the seed, so only *changes* are saved (gathered nodes, placed pieces…). When a module's save format changes, bump `SAVE_VERSION` in `core/SaveManager.ts` and add a migration in `main.ts`.
+
+### Example: adding puzzles later
+
+Puzzles were deliberately left out of the base game, but the hook is in place:
+
+```ts
+// src/modules/puzzles/PuzzleModule.ts
+export class PuzzleModule implements GameModule {
+  readonly id = 'puzzles';
+  start(ctx: GameContext) {
+    ctx.events.on('progression:milestone', ({ id }) => {
+      if (id === 'fresh_water') this.openAqueductPuzzle(ctx);
+    });
+  }
+  save() { return { solved: [...this.solved] }; }
+  // …
+}
+```
+
+Add it to `createModules()`. Nothing else needs to change. A puzzle can pause the game (`Tokens.game.setPaused`), open its own UI panel (`ui.registerPanel` / `ui.openPanel`), and hand out rewards through the inventory service.
+
+## Ideas for next steps
+
+- Storms that test your buildings (the wave list can be scaled per weather); durability for tools and pieces
+- Floating items and a raft, using `surfaceAt` for buoyancy
+- Farming (coconut sprouts, taro), clay and a kiln, more tool tiers
+- Raft or canoe to reach the neighbouring islets at low tide
+- Sound: surf, wind, birds, fire crackle
+- More art: real palms, rocks and a rigged character to match the new tree; compressed KTX2 textures for faster loading
+- Touch controls for phones

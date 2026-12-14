@@ -1,0 +1,59 @@
+{
+  "models": {
+    "island_tree": {
+      "url": "models/island_tree.glb",
+      "variants": [
+        "island_tree"
+      ],
+      "lods": 2
+    },
+    "anthurium": {
+      "url": "models/anthurium.glb",
+      "variants": [
+        "anthurium_botany_01_a",
+        "anthurium_botany_01_b",
+        "anthurium_botany_01_c"
+      ],
+      "lods": 1
+    }
+  },
+  "textures": {
+    "sand_color": {
+      "url": "textures/sand_color.webp",
+      "average": [
+        0.3166,
+        0.2239,
+        0.1443
+      ]
+    },
+    "sand_normal": {
+      "url": "textures/sand_normal.webp",
+      "average": [
+        0.2128,
+        0.2163,
+        0.9693
+      ]
+    },
+    "seabed_color": {
+      "url": "textures/seabed_color.webp",
+      "average": [
+        0.2824,
+        0.2375,
+        0.1947
+      ]
+    },
+    "seabed_normal": {
+      "url": "textures/seabed_normal.webp",
+      "average": [
+        0.2143,
+        0.2151,
+        0.919
+      ]
+    }
+  },
+  "environment": {
+    "url": "env/environment.hdr",
+    "sunAzimuth": 0.6289,
+    "sunElevation": 0.8253
+  }
+}

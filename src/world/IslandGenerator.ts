@@ -1,0 +1,349 @@
+import { createNoise2D, type NoiseFunction2D } from 'simplex-noise';
+import { clamp, lerp, smoothstep } from '../core/math';
+import { createRng, hashString, type Rng } from '../core/rng';
+import type { Biome, NodeDef, SpawnRule } from '../content/types';
+import { BIOME_INDEX, HeightField } from './HeightField';
+
+export interface NodePlacement {
+  type: string;
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+  scale: number;
+}
+
+export type DecorKind = 'grass' | 'fern' | 'flower' | 'shell' | 'pebble' | 'anthurium';
+
+export interface DecorPlacement {
+  kind: DecorKind;
+  /** Which variant of the model to use (some decor has several). */
+  variant: number;
+  x: number;
+  y: number;
+  z: number;
+  rot: number;
+  scale: number;
+}
+
+export interface IslandData {
+  seed: number;
+  heightfield: HeightField;
+  spawn: { x: number; z: number; yaw: number };
+  spring: { x: number; z: number; surfaceY: number; radius: number };
+  peak: { x: number; z: number };
+  nodes: NodePlacement[];
+  decor: DecorPlacement[];
+}
+
+export interface IslandOptions {
+  size: number;
+  resolution: number;
+  islandRadius: number;
+}
+
+const fbm = (noise: NoiseFunction2D, x: number, z: number, octaves: number) => {
+  let sum = 0;
+  let amp = 1;
+  let freq = 1;
+  let norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    sum += noise(x * freq, z * freq) * amp;
+    norm += amp;
+    amp *= 0.5;
+    freq *= 2;
+  }
+  return sum / norm;
+};
+
+/**
+ * Pure, deterministic island generation: heights, biomes, spawn point, spring
+ * and resource placements. No Three.js here, so it is unit-testable.
+ */
+export function generateIsland(seed: number, nodeDefs: NodeDef[], opts: IslandOptions): IslandData {
+  const sub = (name: string) => createRng(seed ^ hashString(name));
+  const nWarp = createNoise2D(sub('warp'));
+  const nCoast = createNoise2D(sub('coast'));
+  const nHill = createNoise2D(sub('hills'));
+  const nSand = createNoise2D(sub('sandbars'));
+  const nMoist = createNoise2D(sub('moisture'));
+  const nRidge = createNoise2D(sub('ridge'));
+  const rng = sub('layout');
+
+  const R = opts.islandRadius;
+  const peakAngle = rng() * Math.PI * 2;
+  const peak = { x: Math.cos(peakAngle) * R * 0.22, z: Math.sin(peakAngle) * R * 0.22 };
+
+  const rawHeight = (x: number, z: number): number => {
+    const wx = fbm(nWarp, x * 0.006, z * 0.006, 2) * 24;
+    const wz = fbm(nWarp, x * 0.006 + 31.7, z * 0.006 - 12.1, 2) * 24;
+    const r = Math.hypot(x + wx, z + wz) / R + fbm(nCoast, x * 0.013, z * 0.013, 3) * 0.07;
+
+    if (r >= 1.0) {
+      // Wide, shallow lagoon shelf with sandbars, then the reef drop-off.
+      const shelf = lerp(0, -1.8, Math.pow(smoothstep(1.0, 1.4, r), 0.85));
+      const bars = (fbm(nSand, x * 0.025, z * 0.025, 3) * 0.5 + 0.2) * 0.9 * Math.sin(Math.PI * clamp((r - 1.0) / 0.4, 0, 1));
+      const drop = smoothstep(1.4, 1.62, r);
+      return lerp(shelf + bars, -13, drop);
+    }
+    if (r >= 0.86) {
+      return lerp(1.6, 0, smoothstep(0.86, 1.0, r));
+    }
+    const t = (0.86 - r) / 0.86; // 0 at the back of the beach, 1 at the centre
+    const inland = smoothstep(0, 0.35, t);
+    const hills = (fbm(nHill, x * 0.018, z * 0.018, 4) * 0.5 + 0.5) * 9 * inland;
+    const pd = Math.hypot(x - peak.x, z - peak.z);
+    const mountain = 20 * Math.exp(-(pd * pd) / (2 * 30 * 30)) * inland;
+    const ridges = Math.abs(fbm(nRidge, x * 0.04, z * 0.04, 3)) * 4 * smoothstep(8, 22, mountain + hills);
+    return 1.6 + Math.pow(t, 1.25) * 7 + hills + mountain + ridges;
+  };
+
+  const res = opts.resolution;
+  const verts = res + 1;
+  const cell = opts.size / res;
+  const half = opts.size / 2;
+  const heights = new Float32Array(verts * verts);
+  for (let iz = 0; iz < verts; iz++) {
+    for (let ix = 0; ix < verts; ix++) {
+      heights[iz * verts + ix] = rawHeight(-half + ix * cell, -half + iz * cell);
+    }
+  }
+  const hf = new HeightField(opts.size, res, heights);
+
+  // --- Spawn: a gentle stretch of beach on the side away from the mountain.
+  const spawn = findSpawn(hf, rng, peakAngle + Math.PI);
+
+  // --- Spring: a flat inland spot, flattened and carved into a small pool.
+  const spring = placeSpring(hf, rng, spawn);
+
+  classifyBiomes(hf, nMoist);
+
+  // --- Resource nodes, driven by each node's spawn rule.
+  const nodes = placeNodes(hf, nodeDefs, sub('nodes'), spawn, spring);
+  const decor = placeDecor(hf, sub('decor'), spring);
+
+  return { seed, heightfield: hf, spawn, spring, peak, nodes, decor };
+}
+
+function findSpawn(hf: HeightField, rng: Rng, preferredAngle: number) {
+  for (let attempt = 0; attempt < 72; attempt++) {
+    const spread = (attempt / 72) * Math.PI; // widen the search gradually
+    const angle = preferredAngle + (rng() * 2 - 1) * (0.4 + spread);
+    const dx = Math.cos(angle);
+    const dz = Math.sin(angle);
+    // March outward until we cross from land into water, then step back onto the beach.
+    let prevX = 0;
+    let prevZ = 0;
+    for (let d = 10; d < hf.half - 5; d += 1) {
+      const x = dx * d;
+      const z = dz * d;
+      if (hf.heightAt(x, z) < 1.1) {
+        prevX = dx * (d - 3);
+        prevZ = dz * (d - 3);
+        const h = hf.heightAt(prevX, prevZ);
+        if (h > 0.9 && h < 3 && hf.slopeAt(prevX, prevZ) < 0.25) {
+          // Face inland so the player sees the island first.
+          return { x: prevX, z: prevZ, yaw: Math.atan2(-dx, -dz) };
+        }
+        break;
+      }
+    }
+  }
+  // Fallback: anywhere above water near the centre.
+  return { x: 0, z: 0, yaw: 0 };
+}
+
+function placeSpring(hf: HeightField, rng: Rng, spawn: { x: number; z: number }) {
+  let best: { x: number; z: number; score: number } | null = null;
+  for (let i = 0; i < 4000; i++) {
+    const x = (rng() * 2 - 1) * hf.half * 0.6;
+    const z = (rng() * 2 - 1) * hf.half * 0.6;
+    const h = hf.heightAt(x, z);
+    if (h < 3.5 || h > 11) continue;
+    const dist = Math.hypot(x - spawn.x, z - spawn.z);
+    if (dist < 40 || dist > 110) continue;
+    // Prefer flat ground; a little randomness so it isn't always the flattest spot.
+    let slope = 0;
+    for (let a = 0; a < 6; a++) {
+      const ang = (a / 6) * Math.PI * 2;
+      slope = Math.max(slope, hf.slopeAt(x + Math.cos(ang) * 4, z + Math.sin(ang) * 4));
+    }
+    const score = slope + rng() * 0.05;
+    if (!best || score < best.score) best = { x, z, score };
+  }
+  const x = best?.x ?? spawn.x * 0.5;
+  const z = best?.z ?? spawn.z * 0.5;
+  const centre = hf.heightAt(x, z);
+  const radius = 3.2;
+  const flatten = 7;
+  const g0x = Math.floor((x - flatten - 1 + hf.half) / hf.cell);
+  const g1x = Math.ceil((x + flatten + 1 + hf.half) / hf.cell);
+  const g0z = Math.floor((z - flatten - 1 + hf.half) / hf.cell);
+  const g1z = Math.ceil((z + flatten + 1 + hf.half) / hf.cell);
+  for (let iz = Math.max(0, g0z); iz <= Math.min(hf.res, g1z); iz++) {
+    for (let ix = Math.max(0, g0x); ix <= Math.min(hf.res, g1x); ix++) {
+      const d = Math.hypot(hf.vertexX(ix) - x, hf.vertexZ(iz) - z);
+      const i = hf.index(ix, iz);
+      // Blend toward a flat shelf, then carve a bowl in the middle.
+      const flat = 1 - smoothstep(flatten * 0.55, flatten, d);
+      let h = lerp(hf.heights[i], centre, flat);
+      h -= 1.0 * (1 - smoothstep(radius * 0.35, radius, d));
+      hf.heights[i] = h;
+    }
+  }
+  return { x, z, surfaceY: centre - 0.25, radius: radius - 0.5 };
+}
+
+function classifyBiomes(hf: HeightField, nMoist: NoiseFunction2D) {
+  for (let iz = 0; iz <= hf.res; iz++) {
+    for (let ix = 0; ix <= hf.res; ix++) {
+      const x = hf.vertexX(ix);
+      const z = hf.vertexZ(iz);
+      const h = hf.get(ix, iz);
+      const slope = hf.slopeAt(x, z);
+      const moisture = nMoist(x * 0.012, z * 0.012) * 0.6 + nMoist(x * 0.05, z * 0.05) * 0.2;
+      let b: Biome;
+      if (h < -2.2) b = 'deep';
+      else if (h < 0) b = 'shallows';
+      else if (h < 2.0) b = 'beach';
+      else if (h > 15.5 + moisture * 5 || slope > 0.95) b = 'rock';
+      else if (moisture > -0.05 && h > 3) b = 'jungle';
+      else b = 'grass';
+      hf.biomes[hf.index(ix, iz)] = BIOME_INDEX[b];
+    }
+  }
+}
+
+class SpacingGrid {
+  private cells = new Map<string, Array<{ x: number; z: number }>>();
+  constructor(private readonly size: number) {}
+  private key(cx: number, cz: number) {
+    return `${cx},${cz}`;
+  }
+  add(x: number, z: number) {
+    const k = this.key(Math.floor(x / this.size), Math.floor(z / this.size));
+    let list = this.cells.get(k);
+    if (!list) this.cells.set(k, (list = []));
+    list.push({ x, z });
+  }
+  isFree(x: number, z: number, radius: number): boolean {
+    const r = Math.ceil(radius / this.size);
+    const cx = Math.floor(x / this.size);
+    const cz = Math.floor(z / this.size);
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        for (const p of this.cells.get(this.key(cx + dx, cz + dz)) ?? []) {
+          if (Math.hypot(p.x - x, p.z - z) < radius) return false;
+        }
+      }
+    }
+    return true;
+  }
+}
+
+function fitsRule(hf: HeightField, rule: SpawnRule, x: number, z: number): boolean {
+  if (!hf.inBounds(x, z, 4)) return false;
+  const h = hf.heightAt(x, z);
+  if (rule.height && (h < rule.height[0] || h > rule.height[1])) return false;
+  if (rule.biomes && !rule.biomes.includes(hf.biomeAt(x, z))) return false;
+  if (hf.slopeAt(x, z) > (rule.maxSlope ?? 0.9)) return false;
+  return true;
+}
+
+function placeNodes(
+  hf: HeightField,
+  defs: NodeDef[],
+  rng: Rng,
+  spawn: { x: number; z: number },
+  spring: { x: number; z: number; surfaceY: number; radius: number },
+): NodePlacement[] {
+  const out: NodePlacement[] = [];
+  const grid = new SpacingGrid(4);
+  // Keep the spawn point and the spring pool clear.
+  const blocked = (x: number, z: number) =>
+    Math.hypot(x - spawn.x, z - spawn.z) < 2.5 || Math.hypot(x - spring.x, z - spring.z) < spring.radius + 2.5;
+
+  const add = (def: NodeDef, x: number, z: number) => {
+    const [s0, s1] = def.scale ?? [1, 1];
+    out.push({ type: def.id, x, y: hf.heightAt(x, z), z, rot: rng() * Math.PI * 2, scale: s0 + (s1 - s0) * rng() });
+    grid.add(x, z);
+  };
+
+  // Special placements first.
+  for (const def of defs) {
+    if (def.spawn.at === 'spring') {
+      const x = spring.x + spring.radius + 0.6;
+      out.push({ type: def.id, x, y: hf.heightAt(x, spring.z), z: spring.z, rot: 0, scale: 1 });
+    }
+  }
+
+  const scattered = defs.filter((d) => !d.spawn.at);
+
+  // Guaranteed placements around the start so the first minutes flow well.
+  for (const def of scattered) {
+    const near = def.spawn.nearSpawn;
+    if (!near) continue;
+    let placed = 0;
+    const perRing = near.count * 120;
+    for (let attempt = 0; attempt < perRing * 4 && placed < near.count; attempt++) {
+      // Widen the search if the area around the spawn has no suitable ground.
+      const radius = near.radius * (1 + Math.floor(attempt / perRing) * 0.5);
+      const a = rng() * Math.PI * 2;
+      const d = 3 + rng() * (radius - 3);
+      const x = spawn.x + Math.cos(a) * d;
+      const z = spawn.z + Math.sin(a) * d;
+      if (blocked(x, z) || !fitsRule(hf, def.spawn, x, z)) continue;
+      if (!grid.isFree(x, z, def.spawn.minSpacing ?? 1.5)) continue;
+      add(def, x, z);
+      placed++;
+    }
+  }
+
+  // Scatter the rest across the island. Bigger spacing first so they get room.
+  const ordered = [...scattered].sort((a, b) => (b.spawn.minSpacing ?? 1.5) - (a.spawn.minSpacing ?? 1.5));
+  for (const def of ordered) {
+    const already = out.filter((n) => n.type === def.id).length;
+    let placed = already;
+    const extent = hf.half - 6;
+    for (let attempt = 0; attempt < def.spawn.count * 80 && placed < def.spawn.count; attempt++) {
+      const x = (rng() * 2 - 1) * extent;
+      const z = (rng() * 2 - 1) * extent;
+      if (blocked(x, z) || !fitsRule(hf, def.spawn, x, z)) continue;
+      if (!grid.isFree(x, z, def.spawn.minSpacing ?? 1.5)) continue;
+      add(def, x, z);
+      placed++;
+    }
+  }
+  return out;
+}
+
+function placeDecor(hf: HeightField, rng: Rng, spring: { x: number; z: number; radius: number }): DecorPlacement[] {
+  const out: DecorPlacement[] = [];
+  const want: Array<{ kind: DecorKind; count: number; biomes: Biome[]; scale: [number, number]; variants?: number }> = [
+    { kind: 'grass', count: 4200, biomes: ['grass', 'jungle'], scale: [0.7, 1.4] },
+    { kind: 'fern', count: 900, biomes: ['jungle'], scale: [0.7, 1.3] },
+    { kind: 'flower', count: 350, biomes: ['grass'], scale: [0.7, 1.1] },
+    { kind: 'shell', count: 260, biomes: ['beach'], scale: [0.7, 1.3] },
+    { kind: 'pebble', count: 500, biomes: ['beach', 'rock', 'shallows'], scale: [0.5, 1.4] },
+    { kind: 'anthurium', count: 320, biomes: ['jungle'], scale: [0.8, 1.3], variants: 3 },
+  ];
+  const extent = hf.half - 6;
+  for (const w of want) {
+    let placed = 0;
+    for (let attempt = 0; attempt < w.count * 12 && placed < w.count; attempt++) {
+      const x = (rng() * 2 - 1) * extent;
+      const z = (rng() * 2 - 1) * extent;
+      if (!w.biomes.includes(hf.biomeAt(x, z))) continue;
+      if (Math.hypot(x - spring.x, z - spring.z) < spring.radius + 0.5) continue;
+      const y = hf.heightAt(x, z);
+      if (w.kind === 'pebble' && y < -1.2) continue;
+      if (w.kind !== 'pebble' && y < 0.6) continue;
+      const rot = rng() * Math.PI * 2;
+      const scale = w.scale[0] + (w.scale[1] - w.scale[0]) * rng();
+      const variant = w.variants ? Math.floor(rng() * w.variants) : 0;
+      out.push({ kind: w.kind, variant, x, y, z, rot, scale });
+      placed++;
+    }
+  }
+  return out;
+}

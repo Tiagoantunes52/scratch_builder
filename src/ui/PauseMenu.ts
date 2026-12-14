@@ -1,0 +1,92 @@
+import type { GameControls } from '../core/Game';
+import type { UIPanel } from '../services';
+import { h } from './dom';
+
+export const CONTROLS: Array<[string, string]> = [
+  ['W A S D', 'Move'],
+  ['Shift', 'Sprint'],
+  ['Space', 'Jump'],
+  ['Drag mouse', 'Turn the camera'],
+  ['Mouse wheel', 'Zoom'],
+  ['E / Q', 'Interact (main / second action)'],
+  ['F', 'Eat or drink the best food'],
+  ['I or Tab', 'Bag & crafting'],
+  ['B', 'Build menu'],
+  ['R / X', 'Rotate / remove (while building)'],
+  ['Esc', 'Cancel / menu'],
+];
+
+export function controlsTable(): HTMLElement {
+  return h('div', { class: 'controls' }, ...CONTROLS.map(([k, v]) => h('div', { class: 'control-row' }, h('kbd', null, k), h('span', null, v))));
+}
+
+export class PauseMenu implements UIPanel {
+  readonly id = 'pause';
+  readonly element: HTMLElement;
+  private savedNote: HTMLElement;
+  private newGameButton: HTMLButtonElement;
+  private confirmNewGame = false;
+
+  constructor(
+    private game: GameControls,
+    private requestClose: () => void,
+  ) {
+    this.savedNote = h('span', { class: 'muted small' }, '');
+    // Two-step confirm instead of window.confirm (blocked in some embeds).
+    this.newGameButton = h(
+      'button',
+      {
+        class: 'btn danger',
+        onclick: () => {
+          if (this.confirmNewGame) this.game.newGame();
+          else {
+            this.confirmNewGame = true;
+            this.newGameButton.textContent = 'Click again: this replaces your save';
+          }
+        },
+      },
+      'New island',
+    );
+    this.element = h(
+      'div',
+      { class: 'panel panel-pause' },
+      h('div', { class: 'panel-head' }, h('h2', null, 'Paused')),
+      h(
+        'div',
+        { class: 'panel-body' },
+        h(
+          'div',
+          { class: 'menu-buttons' },
+          h('button', { class: 'btn primary', onclick: () => this.requestClose() }, 'Resume'),
+          h(
+            'button',
+            {
+              class: 'btn',
+              onclick: () => {
+                this.game.saveNow();
+                this.savedNote.textContent = 'Saved.';
+              },
+            },
+            'Save game',
+          ),
+          this.newGameButton,
+          this.savedNote,
+        ),
+        h('h3', null, 'Controls'),
+        controlsTable(),
+        h('p', { class: 'muted small' }, 'The game saves automatically every minute and when you sleep.'),
+      ),
+    );
+  }
+
+  onOpen(): void {
+    this.savedNote.textContent = '';
+    this.confirmNewGame = false;
+    this.newGameButton.textContent = 'New island';
+    this.game.setPaused(true);
+  }
+
+  onClose(): void {
+    this.game.setPaused(false);
+  }
+}
