@@ -73,8 +73,13 @@ const skyFragment = /* glsl */ `
     vec3 col = mix(uHorizon, uZenith, pow(up, 0.45));
     col = mix(col, uHorizon * 0.55, smoothstep(0.0, -0.25, d.y));
     float s = max(dot(d, uSunDir), 0.0);
-    col += uSunColor * (pow(s, 6.0) * 0.18 + pow(s, 60.0) * 0.35) * (1.0 - uNight * 0.8);
-    col += uSunColor * smoothstep(0.9993, 0.9997, s) * 3.0 * step(0.0, uSunDir.y + 0.03);
+    // Broad atmospheric scattering around the sun, with a tighter warm halo.
+    float sunHaze = pow(s, 8.0) * 0.12 + pow(s, 28.0) * 0.22;
+    float sunDisc = smoothstep(0.99915, 0.99955, s);
+    col += uSunColor * (sunHaze + sunDisc * 3.0) * (1.0 - uNight * 0.8) * step(-0.08, uSunDir.y);
+    // Subtle horizon haze softens the transition from sky to distant sea.
+    float horizonBand = exp(-abs(d.y) * 7.0) * (1.0 - up);
+    col = mix(col, uHorizon * 1.08, horizonBand * 0.12);
     float m = max(dot(d, uMoonDir), 0.0);
     col += vec3(0.85, 0.9, 1.0) * smoothstep(0.99935, 0.9997, m) * uNight * 1.5;
     col += vec3(0.4, 0.5, 0.8) * pow(m, 40.0) * 0.15 * uNight;
@@ -152,6 +157,7 @@ export class DayNightRig {
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.radius = 3.5;
     const cam = this.sun.shadow.camera;
     cam.left = -48;
     cam.right = 48;

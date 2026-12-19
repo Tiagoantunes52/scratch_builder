@@ -176,16 +176,23 @@ const fragmentShader = /* glsl */ `
     water = mix(water, uDeep, smoothstep(1.6, 9.0, depth));
     // Light passing through the thin top of a crest looks greener.
     water = mix(water, uShallow * 1.15, clamp(vCrest, 0.0, 1.0) * 0.25 * smoothstep(3.0, 9.0, depth));
-    vec3 col = mix(water * uLightTint, uSkyColor, fres * 0.6);
+    // Slightly deeper colour at grazing angles gives the water a richer,
+    // more readable glassy surface without relying on screen-space effects.
+    vec3 col = mix(water * uLightTint, uSkyColor, fres * 0.72);
+    col = mix(col, uDeep * uLightTint, fres * 0.12);
 
+    // Layer a broad sun glint over the sharp specular sparkle. The broad
+    // lobe makes the sea feel reflective; the tight lobe catches wave peaks.
     vec3 r = reflect(-uSunDir, n);
     float rv = max(dot(r, viewDir), 0.0);
-    col += uSunColor * (pow(rv, 220.0) * 3.0 + pow(rv, 24.0) * 0.1);
+    float sunGlint = pow(rv, 72.0) * 0.22 + pow(rv, 220.0) * 2.8;
+    col += uSunColor * sunGlint * (0.65 + 0.35 * smoothstep(0.0, 5.0, depth));
 
     // Foam: where waves wash onto the sand (moves with them), rolling lines
     // in the shallows, and whitecaps on the tallest crests out at sea.
-    float fn = vnoise(vWorld.xz * 2.2 + uTime * 0.25);
-    float shore = 1.0 - smoothstep(0.0, 0.22, depth);
+    float fn = vnoise(vWorld.xz * 2.2 + uTime * 0.25)
+             * 0.65 + vnoise(vWorld.xz * 5.4 - uTime * 0.18) * 0.35;
+    float shore = 1.0 - smoothstep(0.0, 0.28, depth);
     float lines = smoothstep(0.8, 1.0, sin(depth * 16.0 - uTime * 2.0 + vnoise(vWorld.xz * 0.6) * 5.0)) * (1.0 - smoothstep(0.08, 0.55, depth));
     float caps = smoothstep(0.62, 0.95, vCrest) * smoothstep(0.35, 0.8, vnoise(vWorld.xz * 0.7 + uTime * 0.1)) * smoothstep(4.0, 10.0, depth);
     float foam = clamp(shore * (0.45 + fn * 0.7) + lines * fn * 0.7 + caps * (0.5 + fn * 0.5), 0.0, 1.0) * uFoamAmount;
