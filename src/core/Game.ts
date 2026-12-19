@@ -20,6 +20,8 @@ export interface GameOptions {
   save?: SaveData | null;
   /** Loaded art; without it everything uses placeholder models. */
   assets?: AssetLibrary;
+  /** Renderer created before asset loading so KTX2 can detect GPU support. */
+  renderer?: THREE.WebGLRenderer;
   onNewGame: () => void;
 }
 
@@ -56,7 +58,7 @@ export class Game implements GameControls {
       ids.add(m.id);
     }
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const renderer = opts.renderer ?? new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(opts.container.clientWidth, opts.container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
