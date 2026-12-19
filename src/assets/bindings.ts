@@ -1,4 +1,8 @@
-import { registerModel } from '../world/models/registry';
+import * as THREE from 'three';
+import { propMaterial } from '../world/materials';
+import { getNatureModel } from '../world/models/nature';
+import { registerTimberPhoto, type TimberKind } from '../world/models/timber';
+import { registerModel, type Model } from '../world/models/registry';
 import type { AssetLibrary, ModelBuildOptions } from './AssetLibrary';
 
 /**
@@ -20,6 +24,8 @@ export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOption
   cabbage_tree: { asset: 'cordyline', scale: 0.85, yOffset: -0.03, lodDistances: [40, Infinity] },
   // Megascans "Quartz Stone" (≈20 cm) scaled up to the ≈2 m flint outcrops in the highlands.
   flint_rock: { asset: 'quartz_stone', scale: 10, yOffset: -0.08, lodDistances: [35, Infinity] },
+  // The same scan at hand size is the loose stones you pick up.
+  stone: { asset: 'beach_rock', scale: 0.75, yOffset: -0.02 },
   // Megascans "Beach Rock" (≈40 cm, here ≈50 cm before each rock's own scale): decoration around the pond.
   pond_rock: { asset: 'beach_rock', scale: 1.2 },
   // From "Low Poly Tree Scene Free": reeds and small trees around the pond.
@@ -42,6 +48,36 @@ export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOption
   'anthurium#2': { asset: 'anthurium', variant: 'anthurium_botany_01_c', scale: 1.9 },
 };
 
+/** Tree materials whose bark tiles seamlessly, reused for building pieces; `metres` is how much one tile covers. */
+const TIMBER_PHOTOS: Record<'bark' | 'roughBark', { asset: string; material: string; metres: number }> = {
+  bark: { asset: 'small_tree', material: 'tree_small_02_branches', metres: 0.7 },
+  roughBark: { asset: 'island_tree', material: 'island_tree_03_branches', metres: 0.6 },
+};
+
+/** Scanned rocks placed around a small generated model (its key in world/models/nature.ts). */
+const ROCK_SCENES: Record<string, { detail: string; rocks: Array<{ at: [number, number, number]; turn: number; scale: [number, number, number] }> }> = {
+  spring: {
+    detail: 'spring_spout',
+    rocks: [
+      { at: [0.78, 0.02, 0.05], turn: 0.4, scale: [2.3, 3.2, 2.1] },
+      { at: [0.35, -0.04, 0.5], turn: 2.1, scale: [1.5, 1.7, 1.5] },
+      { at: [0.4, -0.04, -0.52], turn: 4.0, scale: [1.7, 1.6, 1.4] },
+    ],
+  },
+  shellfish: { detail: 'tide_pool_life', rocks: [{ at: [0.08, -0.05, -0.12], turn: 0.7, scale: [2.6, 1.6, 2.4] }] },
+};
+
+function rockScene(lib: AssetLibrary, scene: (typeof ROCK_SCENES)[string]): Model {
+  const rock = lib.buildModel('beach_rock', {}, 0)!.lods[0].parts;
+  const up = new THREE.Vector3(0, 1, 0);
+  const parts = scene.rocks.flatMap(({ at, turn, scale }) => {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromAxisAngle(up, turn), new THREE.Vector3(...scale));
+    return rock.map((p) => ({ geometry: p.geometry.clone().applyMatrix4(m), material: p.material }));
+  });
+  parts.push({ geometry: getNatureModel(scene.detail), material: propMaterial(0, true) });
+  return { lods: [{ parts, maxDistance: Infinity }] };
+}
+
 /** Register every binding whose asset actually loaded. */
 export function applyAssetBindings(lib: AssetLibrary): string[] {
   const bound: string[] = [];
@@ -49,6 +85,16 @@ export function applyAssetBindings(lib: AssetLibrary): string[] {
     if (!lib.hasModel(b.asset, b.variant)) continue;
     registerModel(key, (sway) => lib.buildModel(b.asset, b, sway)!);
     bound.push(key);
+  }
+  if (lib.hasModel('beach_rock')) {
+    for (const [key, scene] of Object.entries(ROCK_SCENES)) {
+      registerModel(key, () => rockScene(lib, scene));
+      bound.push(key);
+    }
+  }
+  for (const [kind, p] of Object.entries(TIMBER_PHOTOS)) {
+    const source = lib.material(p.asset, p.material);
+    if (source) registerTimberPhoto(kind as TimberKind, source, p.metres);
   }
   return bound;
 }

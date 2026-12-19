@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { propMaterial } from '../materials';
-import { getNatureModel, hasNatureModel } from './nature';
+import { getNatureModel, hasNatureModel, isLeafyModel, isSmoothModel } from './nature';
 
 /**
  * One place to ask "what does X look like?". Content refers to models by key
@@ -48,7 +48,7 @@ export function getModel(key: string, sway = 0, fallback?: string): Model {
   if (factory) model = factory(sway);
   else {
     const proceduralKey = hasNatureModel(key) ? key : (fallback ?? key);
-    model = { lods: [{ parts: [{ geometry: getNatureModel(proceduralKey), material: propMaterial(sway) }], maxDistance: Infinity }] };
+    model = { lods: [{ parts: [{ geometry: getNatureModel(proceduralKey), material: propMaterial(sway, isSmoothModel(proceduralKey), isLeafyModel(proceduralKey)) }], maxDistance: Infinity }] };
   }
   cache.set(cacheKey, model);
   return model;

@@ -8,6 +8,12 @@ import type { Model } from './models/registry';
  */
 export const SHADOW_PROXY_LAYER = 1;
 
+/**
+ * Graphics quality: scales every layer's LOD and draw distances. Below 1,
+ * models switch to their lighter version, and small plants vanish, sooner.
+ */
+export const modelDetail = { scale: 1 };
+
 export interface InstanceSpec {
   x: number;
   y: number;
@@ -123,7 +129,7 @@ export class InstancedLayer {
     for (const chunk of this.chunks) {
       const dx = Math.max(chunk.minX - camera.x, 0, camera.x - chunk.maxX);
       const dz = Math.max(chunk.minZ - camera.z, 0, camera.z - chunk.maxZ);
-      const d = Math.hypot(dx, dz);
+      const d = Math.hypot(dx, dz) / modelDetail.scale;
       let lod = -1;
       if (d <= this.drawDistance) {
         lod = this.model.lods.findIndex((l) => d <= l.maxDistance);

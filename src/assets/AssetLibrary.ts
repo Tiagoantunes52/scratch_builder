@@ -68,6 +68,8 @@ export interface ModelBuildOptions {
 export type ProgressFn = (done: number, total: number, label: string) => void;
 
 const COLOR_TEXTURES = /_color$/;
+/** Asset materials that are foliage, so sunlight shines through them. */
+const LEAF_MATERIALS = /crown|leaves|fronds|fern|anthurium|grass/i;
 
 /**
  * Copy a geometry with plain float attributes. Compressed (quantized) glTF
@@ -209,6 +211,15 @@ export class AssetLibrary {
     return !variant || !!gltf.scene.getObjectByName(`${variant}_lod0`);
   }
 
+  /** A material of a loaded model by name, e.g. to reuse its bark photo elsewhere. */
+  material(asset: string, name: string): THREE.MeshStandardMaterial | undefined {
+    let found: THREE.MeshStandardMaterial | undefined;
+    this.gltfs.get(asset)?.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && o.material.name === name) found = o.material;
+    });
+    return found;
+  }
+
   /** Turn a loaded .glb into a game Model: one entry per LOD, transforms baked in. */
   buildModel(asset: string, opts: ModelBuildOptions, sway: number): Model | null {
     const gltf = this.gltfs.get(asset);
@@ -243,7 +254,7 @@ export class AssetLibrary {
     const key = `${source.uuid}|${sway}`;
     let mat = this.materialCache.get(key);
     if (!mat) {
-      mat = applyPropShader(source.clone(), sway);
+      mat = applyPropShader(source.clone(), sway, LEAF_MATERIALS.test(source.name));
       mat.side = THREE.DoubleSide;
       this.materialCache.set(key, mat);
     }

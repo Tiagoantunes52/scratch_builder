@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { createRng } from '../../core/rng';
 import { propMaterial } from '../materials';
 import type { Shape } from '../Physics';
+import { createFlame } from './flame';
 import { getModel, hasModel } from './registry';
+import { Timber, thatchSlope } from './timber';
 import { beam, merge, paint, place } from './util';
 
 /** Placement data a piece is built from (also what gets saved). */
@@ -39,10 +41,6 @@ type PieceBuilder = (t: PieceTransform, cfg: PieceConfig) => PieceBuild;
 
 const WOOD = '#a1855f';
 const WOOD_DARK = '#6b4a32';
-const PLANK_A = '#a7784c';
-const PLANK_B = '#956a42';
-const LASHING = '#6d5a3a';
-const THATCH = '#c9a85c';
 
 function meshOf(geo: THREE.BufferGeometry, t: PieceTransform): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, propMaterial(0));
@@ -75,17 +73,26 @@ function toWorld(t: PieceTransform, x: number, z: number) {
   return { x: t.x + x * c + z * s, z: t.z - x * s + z * c };
 }
 
+function standing(group: THREE.Group, t: PieceTransform): THREE.Group {
+  group.position.set(t.x, t.y, t.z);
+  group.rotation.y = t.rot;
+  return group;
+}
+
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const UP = v3(0, 1, 0);
+
 const platform: PieceBuilder = (t, cfg) => {
   const rng = createRng(31);
+  const wood = new Timber(rng);
   const h = cfg.cellSize / 2;
-  const parts: THREE.BufferGeometry[] = [];
-  const planks = 7;
+  const planks = 9;
   const w = cfg.cellSize / planks;
   for (let j = 0; j < planks; j++) {
-    parts.push(paint(place(new THREE.BoxGeometry(cfg.cellSize, 0.08, w - 0.02), [0, -0.04, -h + w * (j + 0.5)]), j % 2 ? PLANK_A : PLANK_B, 0.06, rng));
+    // Full length, so neighbouring platforms still meet; only width and height vary.
+    wood.plank(cfg.cellSize, 0.06, w - 0.012 - rng() * 0.012, [0, -0.034 - rng() * 0.006, -h + w * (j + 0.5)]);
   }
-  parts.push(paint(place(new THREE.BoxGeometry(0.14, 0.16, cfg.cellSize), [-h + 0.15, -0.16, 0]), WOOD_DARK, 0.05, rng));
-  parts.push(paint(place(new THREE.BoxGeometry(0.14, 0.16, cfg.cellSize), [h - 0.15, -0.16, 0]), WOOD_DARK, 0.05, rng));
+  for (const x of [-h + 0.15, h - 0.15]) wood.log('bark', v3(x, -0.15, -h), v3(x, -0.15, h), 0.08, 0.075);
   const legs = t.params.legs ?? [t.y - 1.5, t.y - 1.5, t.y - 1.5, t.y - 1.5];
   const posts: Array<[number, number]> = [
     [-h + 0.15, -h + 0.15],
@@ -96,70 +103,71 @@ const platform: PieceBuilder = (t, cfg) => {
   const colliders: Shape[] = [aabb(t, -h, h, -0.25, 0, -h, h)];
   posts.forEach(([px, pz], i) => {
     const bottom = legs[i] - t.y - 0.3;
-    parts.push(paint(beam(new THREE.Vector3(px, bottom, pz), new THREE.Vector3(px, -0.1, pz), 0.1, 0.09, 6), WOOD_DARK, 0.06, rng));
+    wood.log('roughBark', v3(px, bottom, pz), v3(px, -0.08, pz), 0.115, 0.1);
+    wood.lashing(v3(px, -0.26, pz), UP, 0.112, 5);
     const w2 = toWorld(t, px, pz);
     colliders.push({ kind: 'circle', x: w2.x, z: w2.z, r: 0.12, yMin: legs[i] - 0.5, yMax: t.y - 0.25 });
   });
   // Diagonal braces under the deck.
-  parts.push(paint(beam(new THREE.Vector3(-h + 0.15, Math.max(legs[0], legs[1]) - t.y + 0.2, -h + 0.15), new THREE.Vector3(h - 0.15, -0.25, -h + 0.15), 0.04, 0.04, 4), WOOD, 0.05, rng));
-  parts.push(paint(beam(new THREE.Vector3(h - 0.15, Math.max(legs[2], legs[3]) - t.y + 0.2, h - 0.15), new THREE.Vector3(-h + 0.15, -0.25, h - 0.15), 0.04, 0.04, 4), WOOD, 0.05, rng));
-  return { object: meshOf(merge(parts), t), colliders };
+  wood.log('bark', v3(-h + 0.15, Math.max(legs[0], legs[1]) - t.y + 0.2, -h + 0.15), v3(h - 0.15, -0.25, -h + 0.15), 0.045, 0.04);
+  wood.log('bark', v3(h - 0.15, Math.max(legs[2], legs[3]) - t.y + 0.2, h - 0.15), v3(-h + 0.15, -0.25, h - 0.15), 0.045, 0.04);
+  return { object: standing(wood.build(), t), colliders };
 };
 
 function logWall(t: PieceTransform, cfg: PieceConfig, door: boolean): PieceBuild {
   const rng = createRng(door ? 41 : 43);
   const h = cfg.cellSize / 2;
   const H = cfg.wallHeight;
-  const parts: THREE.BufferGeometry[] = [];
+  const wood = new Timber(rng);
   const logs = 9;
   const doorHalf = 0.5;
   const doorTop = 2.05;
+  // Rails on the inside, tied to every log.
+  const rails = door ? [H - 0.3] : [0.55, H - 0.35];
   for (let j = 0; j < logs; j++) {
     const x = -h + 0.11 + (j * (cfg.cellSize - 0.22)) / (logs - 1);
     const inDoor = door && Math.abs(x) < doorHalf;
-    const y0 = inDoor ? doorTop : 0;
-    const shade = 0.9 + rng() * 0.2;
-    const color = new THREE.Color(WOOD).multiplyScalar(shade);
-    parts.push(paint(beam(new THREE.Vector3(x, y0, 0), new THREE.Vector3(x, H + 0.08 * rng(), 0), 0.115, 0.105, 6), color, 0.05, rng));
+    const y0 = inDoor ? doorTop + 0.06 : 0;
+    wood.log('bark', v3(x, y0, 0), v3(x + (rng() - 0.5) * 0.02, H + 0.1 * rng(), 0), 0.118, 0.104);
+    for (const y of rails) if (y > y0) wood.lashing(v3(x, y, 0.05), UP, 0.135, 3);
   }
-  for (const y of door ? [0.6, doorTop, H - 0.35] : [0.6, H - 0.35]) {
-    parts.push(paint(place(new THREE.BoxGeometry(cfg.cellSize, 0.06, 0.26), [0, y, 0]), LASHING, 0.05, rng));
-  }
+  for (const y of rails) wood.log('bark', v3(-h, y, 0.13), v3(h, y, 0.13), 0.042, 0.036);
+  if (door) wood.log('roughBark', v3(-doorHalf - 0.12, doorTop, 0), v3(doorHalf + 0.12, doorTop, 0), 0.085, 0.08);
   const colliders: Shape[] = door
     ? [aabb(t, -h, -doorHalf, 0, H, -0.14, 0.14), aabb(t, doorHalf, h, 0, H, -0.14, 0.14), aabb(t, -doorHalf, doorHalf, doorTop, H, -0.14, 0.14)]
     : [aabb(t, -h, h, 0, H, -0.14, 0.14)];
-  return { object: meshOf(merge(parts), t), colliders };
+  return { object: standing(wood.build(), t), colliders };
 }
 
 const roof: PieceBuilder = (t, cfg) => {
   const rng = createRng(51);
+  const wood = new Timber(rng);
   const half = cfg.cellSize / 2 + 0.35;
-  const cone = new THREE.ConeGeometry(half * Math.SQRT2, 1.1, 4, 1);
-  cone.rotateY(Math.PI / 4);
-  cone.translate(0, 0.55, 0);
-  const inner = new THREE.ConeGeometry((half - 0.12) * Math.SQRT2, 0.95, 4, 1);
-  inner.rotateY(Math.PI / 4);
-  inner.translate(0, 0.62, 0);
-  const parts = [
-    paint(cone, THATCH, 0.12, rng),
-    paint(inner, '#b8954c', 0.1, rng),
-    paint(place(new THREE.IcosahedronGeometry(0.13, 0), [0, 1.12, 0]), '#8f7440', 0.1, rng),
-  ];
-  return { object: meshOf(merge(parts), t), colliders: [] };
+  const rise = 1.1;
+  // Dark underside, so no light shows between the strips.
+  const lining = new THREE.ConeGeometry((half - 0.04) * Math.SQRT2, rise - 0.04, 4, 1, true).rotateY(Math.PI / 4).translate(0, rise / 2 - 0.02, 0);
+  wood.add('fibre', lining, '#7d6538');
+  for (let side = 0; side < 4; side++) {
+    thatchSlope(wood, rng, { eaveHalf: half, ridgeHalf: 0.06, run: half, rise, rows: 9, place: new THREE.Matrix4().makeRotationY((side * Math.PI) / 2) });
+    // Hip rafters, seen from below.
+    const a = (side * Math.PI) / 2 + Math.PI / 4;
+    wood.log('bark', v3(Math.cos(a) * half * 1.36, 0.0, Math.sin(a) * half * 1.36), v3(0, rise - 0.08, 0), 0.04, 0.032);
+  }
+  wood.lashing(v3(0, rise + 0.06, 0), UP, 0.07, 6);
+  return { object: standing(wood.build(), t), colliders: [] };
 };
 
 const steps: PieceBuilder = (t, cfg) => {
   const rng = createRng(61);
   const h = cfg.cellSize / 2;
   const drop = Math.max(0.2, t.params.drop ?? 1.2);
-  const parts: THREE.BufferGeometry[] = [];
-  for (const x of [-0.75, 0.75]) {
-    parts.push(paint(beam(new THREE.Vector3(x, -0.05, -h), new THREE.Vector3(x, -drop - 0.05, h), 0.07, 0.07, 4), WOOD_DARK, 0.05, rng));
-  }
+  const wood = new Timber(rng);
+  for (const x of [-0.72, 0.72]) wood.log('roughBark', v3(x, -0.14, -h), v3(x, -drop - 0.14, h), 0.085, 0.085);
   const n = Math.max(2, Math.round(drop / 0.26));
   for (let j = 0; j < n; j++) {
     const f = (j + 0.5) / n;
-    parts.push(paint(place(new THREE.BoxGeometry(1.6, 0.06, cfg.cellSize / n + 0.06), [0, -drop * f, -h + cfg.cellSize * f]), j % 2 ? PLANK_A : PLANK_B, 0.06, rng));
+    const at = v3(0, -drop * f, -h + cfg.cellSize * f);
+    wood.plank(1.6 + rng() * 0.06, 0.06, cfg.cellSize / n + 0.03, [at.x, at.y, at.z]);
   }
   // Rises towards local -z (the platform edge).
   const c = Math.round(Math.cos(t.rot));
@@ -169,38 +177,46 @@ const steps: PieceBuilder = (t, cfg) => {
   const axis: 'x' | 'z' = s !== 0 ? 'x' : 'z';
   const dir = (axis === 'x' ? -s : -c) as 1 | -1;
   return {
-    object: meshOf(merge(parts), t),
+    object: standing(wood.build(), t),
     colliders: [{ kind: 'ramp', minX: box.minX, maxX: box.maxX, minZ: box.minZ, maxZ: box.maxZ, yLow: t.y - drop, yHigh: t.y, axis, dir }],
   };
 };
 
 const campfire: PieceBuilder = (t) => {
   const rng = createRng(71);
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    parts.push(paint(place(new THREE.DodecahedronGeometry(0.14, 0), [Math.cos(a) * 0.5, 0.06, Math.sin(a) * 0.5], [rng(), rng(), 0], [1.2, 0.8, 1]), '#7f7a72', 0.12, rng));
+  const wood = new Timber(rng);
+  // Charred logs leaning together, and a few lying in the ash.
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + rng() * 0.3;
+    wood.log('bark', v3(Math.cos(a) * 0.4, 0.03, Math.sin(a) * 0.4), v3(-Math.cos(a) * 0.05, 0.4 + rng() * 0.12, -Math.sin(a) * 0.05), 0.045, 0.034, i % 3 ? '#4a4039' : '#2b2523');
   }
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    parts.push(paint(beam(new THREE.Vector3(Math.cos(a) * 0.38, 0.02, Math.sin(a) * 0.38), new THREE.Vector3(0, 0.55, 0), 0.05, 0.03, 5), i % 2 ? '#5b4330' : '#4a3626', 0.06, rng));
+  for (const a of [0.5, 2.4]) wood.log('bark', v3(Math.cos(a) * -0.3, 0.05, Math.sin(a) * -0.3), v3(Math.cos(a) * 0.3, 0.06, Math.sin(a) * 0.3), 0.05, 0.045, '#231e1c');
+  const ash = new THREE.CircleGeometry(0.46, 20).rotateX(-Math.PI / 2).translate(0, 0.035, 0);
+  wood.add('plank', ash, '#4a4643');
+  const group = wood.build();
+
+  // A ring of real stones when their scan is loaded.
+  const stone = getModel('stone').lods[0].parts;
+  const count = 11;
+  const m = new THREE.Matrix4();
+  for (const part of stone) {
+    part.geometry.userData.shared = true;
+    const ring = new THREE.InstancedMesh(part.geometry, part.material, count);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + (rng() - 0.5) * 0.15;
+      const s = 0.8 + rng() * 0.35;
+      m.compose(v3(Math.cos(a) * 0.53, 0.01, Math.sin(a) * 0.53), new THREE.Quaternion().setFromEuler(new THREE.Euler(rng() * 0.4, rng() * 6.28, rng() * 0.4)), v3(s, s * 1.2, s));
+      ring.setMatrixAt(i, m);
+    }
+    ring.castShadow = ring.receiveShadow = true;
+    group.add(ring);
   }
-  parts.push(paint(place(new THREE.CylinderGeometry(0.32, 0.36, 0.04, 8), [0, 0.01, 0]), '#2a2420', 0.1, rng));
-  const group = new THREE.Group();
-  group.add(meshOf(merge(parts), { ...t, x: 0, y: 0, z: 0, rot: 0 }));
+
   const fire = new THREE.Group();
-  const flameMat = (color: string, opacity: number) =>
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
-  const outer = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.75, 7), flameMat('#ff7a2a', 0.75));
-  outer.position.y = 0.38;
-  const inner = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.5, 6), flameMat('#ffd36a', 0.9));
-  inner.position.y = 0.3;
-  fire.add(outer, inner);
-  fire.position.y = 0.05;
+  fire.add(createFlame(0.95, 1.15));
+  fire.position.y = 0.06;
   group.add(fire);
-  group.position.set(t.x, t.y, t.z);
-  group.rotation.y = t.rot;
-  return { object: group, colliders: [{ kind: 'circle', x: t.x, z: t.z, r: 0.55, yMin: t.y - 0.2, yMax: t.y + 0.45 }], fire };
+  return { object: standing(group, t), colliders: [{ kind: 'circle', x: t.x, z: t.z, r: 0.55, yMin: t.y - 0.2, yMax: t.y + 0.45 }], fire };
 };
 
 /** Model key a loaded asset can bind to, to replace the lean-to's placeholder (see assets/bindings.ts). */

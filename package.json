@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:shaders": "node scripts/check-shaders.mjs",
     "assets": "node scripts/build-assets.mjs"
   },
   "dependencies": {

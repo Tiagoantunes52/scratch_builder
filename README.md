@@ -21,6 +21,7 @@ Other scripts:
 | Command             | What it does                                   |
 | ------------------- | ---------------------------------------------- |
 | `npm test`          | Unit tests (inventory, crafting, building grid, saves, island generation, waves, physics) |
+| `npm run test:shaders` | Runs the game in headless Firefox and fails on any shader or console error (needs `geckodriver`) |
 | `npm run typecheck` | TypeScript check                               |
 | `npm run build`     | Typecheck + production build into `dist/`      |
 | `npm run preview`   | Serve the production build                     |
@@ -30,7 +31,8 @@ Useful URL options while developing:
 
 - `?seed=1234`: start a fresh island with a specific seed (the same seed always gives the same island)
 - `?continue`: skip the start screen and load the save
-- `?seed=1234&perf`: start the fixed-seed rendering benchmark with a repeatable camera orbit and live renderer counters. Leave controls untouched when comparing runs.
+- `?seed=1234&perf`: run the rendering benchmark, one 90-second camera orbit (`&perf=20` for 20 seconds). See [Rendering](#rendering).
+- `?quality=low` (or `medium`, `high`): override the graphics setting for this visit
 
 In the browser console, `__game` is the running game and `__tokens` the service tokens, e.g.
 `__game.ctx.services.get(__tokens.inventory).give('palm_log', 10)`.
@@ -46,7 +48,7 @@ In the browser console, `__game` is the running game and `__tokens` the service 
 | I or Tab       | Bag & crafting                          |
 | B              | Build menu                              |
 | R / X          | Rotate / remove a piece while building  |
-| Esc            | Cancel, or open the pause menu (character, credits) |
+| Esc            | Cancel, or open the pause menu (graphics, character, credits) |
 
 ## What's in the base game
 
@@ -73,6 +75,8 @@ src/
   services.ts           service interfaces + tokens shared by modules
   core/                 engine-level code, no gameplay
     Game.ts             renderer, scene, loop, module lifecycle
+    RenderPipeline.ts   draws the frame: HDR scene, then tone mapping
+    graphics.ts         quality levels and what each one costs
     Module.ts           GameModule interface + GameContext
     EventBus.ts         typed events  (event list: core/events.ts)
     Services.ts         typed service registry
@@ -126,7 +130,7 @@ Content refers to models **by name** (`palm`, `hardwood`, …). A name resolves 
 
 | What | Where |
 | ---- | ----- |
-| Placeholder models | `world/models/nature.ts`, `world/models/pieces.ts` |
+| Generated models | `world/models/nature.ts`; building pieces in `world/models/pieces.ts`, from the logs, planks and thatch in `timber.ts` |
 | Which asset replaces which model | `src/assets/bindings.ts` (building pieces too: `lean_to_asset`) |
 | Loading (with progress bar) | `src/assets/AssetLibrary.ts`, reads `public/assets/assets.json` |
 | Drawing many copies (chunks, LODs, culling) | `world/InstancedLayer.ts` |
@@ -138,7 +142,7 @@ Assets in use (see `public/assets/CREDITS.md` for sources and licences):
 - **Cordyline indivisa** (Fab, FBX) is the cabbage tree, with two levels of detail.
 - **Anthurium** and **Fern 02** (Poly Haven) are jungle undergrowth, in three and four variants.
 - **Coast Rocks 03** (Poly Haven) makes a few rocky patches at the waterline around the island. They're solid (a collider built from the rock's own shape, so you can climb onto them) but not resources.
-- **Quartz Stone** (Megascans), scaled up, is the flint outcrops in the highlands. **Beach Rock** (Megascans) is the rocks around the pond, which are only scenery.
+- **Quartz Stone** (Megascans), scaled up, is the flint outcrops in the highlands. **Beach Rock** (Megascans) is the rocks around the pond, the loose stones, campfire rings, and the rock of the spring and tide pools. Building logs reuse the two jungle trees' bark.
 - **Forest Hut Free Prop** (Fab, EVOLVE Studio) is the lean-to you build: a pole frame with a mossy, patched tarp, scaled up a little so you can stand under the front.
 - **Low Poly Tree Scene Free** (Fab) dresses the pond: its grass tufts are the reeds at the water's edge, its two small trees stand around it, and its ground texture makes the muddy banks.
 - Terrain photo layers, each adding detail on top of the game's own colours:
@@ -156,7 +160,7 @@ Each terrain layer is optional: if its textures are missing, that ground keeps i
 
 Downloaded scans are far too heavy for a browser. The island tree alone is 2 million triangles and 4K textures. `scripts/build-assets.mjs` converts them into web-ready versions:
 
-- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the small tree from 2,062,000 to 14,500 and 1,200; the coconut palm from 164,600 to 8,500 and 1,200; the quartz stone from 6,700 to 2,800 and 1,200; the coastal rock from 813,000 to 24,400 and 3,250; the ferns from 800–2,400 to 650–1,700 and 80–240; the cabbage tree from 14,900 to 7,900 and 1,400; the fan palm from 3,400 to 2,350 and 780.
+- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the small tree from 2,062,000 to 14,500 and 1,200; the coconut palm from 164,600 to 8,500 and 2,800; the quartz stone from 6,700 to 2,800 and 1,200; the coastal rock from 813,000 to 24,400 and 3,250; the ferns from 800–2,400 to 650–1,700 and 80–240; the cabbage tree from 14,900 to 7,900 and 1,400; the fan palm from 3,400 to 2,350 and 780.
 - **Awkward sources** are handled by options on the model's entry (documented above `MODELS`): `extract` takes named objects out of a whole scene, `flatten` merges a model split over several nodes, `transform` fixes a file that's lying on its side, in centimetres or off-centre, and `fbx.ignore` skips meshes such as a file's own LODs.
 - **FBX models** (from 3ds Max, Sketchfab, etc.) are converted to glTF on the way in. Their original materials don't carry over, so you name the colour, opacity and normal images for each material in the model's `fbx` entry (see the palm and cabbage tree in `MODELS`).
 - **Textures:** resized and converted to WebP. Normal maps must be OpenGL-style (Poly Haven and Megascans downloads already are, "ue" packs included); add `flipGreen: true` for a DirectX-style one.
@@ -186,9 +190,10 @@ To add a new asset:
 
 Performance tricks already in place:
 
-- Near trees use the detailed version, far ones the light version.
+- Near trees use the detailed version, far ones the light version. The graphics setting moves that distance.
 - Shadows always come from the light version, using shadow-only copies on their own render layer.
-- Grass and plants are grouped into chunks that disappear past a set distance.
+- Plants are grouped into chunks that disappear past a set distance.
+- Grass is placed by the GPU (see [Rendering](#rendering)), so it costs no CPU time.
 
 ### The character
 
@@ -206,12 +211,29 @@ The player is a skinned Quaternius body. It all shares one skeleton, so any body
   - Swimming lifts the body so the head stays just above the waves. Standing still for a while, the character folds its arms.
 - Without the art (tests, or before `npm run assets`), the old blocky figure stands in.
 
+### Rendering
+
+`core/RenderPipeline.ts` draws the scene into a linear HDR buffer and tone maps it once at the end. Custom shaders must output linear colour and leave tone mapping to it. New full-screen effects go there as extra passes.
+
+- **Sun and shadows** (`world/Sky.ts`): three.js's `SunLight` fits two shadow cascades to the view. Light tree stand-ins for shadows live on `SHADOW_PROXY_LAYER`, which the shadow camera must have enabled.
+- **Sky** (`world/skyShader.ts`): the sky and clouds are one GLSL function of direction. The dome draws it and the water reflects it, so they always match.
+- **Leaves** (`world/materials.ts`): sunlight shines through them, in the sun's colour and respecting shadows. Asset materials count as leaves by name (`LEAF_MATERIALS` in `AssetLibrary.ts`).
+- **Grass** (`world/GrassField.ts`): two patches follow the camera, a fine one and a coarse one. The vertex shader places every blade using the terrain's height and cover, and takes its colour from the ground. It's only visual, and never saved.
+- **Quality** (`core/graphics.ts`): low, medium or high, chosen in the pause menu and applied at once. It's stored per device, not in the save. On low and medium, `core/ResolutionGovernor.ts` also lowers the resolution while the game runs slowly, and raises it again when it can.
+- **Cleared ground**: `world.clearGround(x, z, radius)` keeps grass and small plants off a spot, e.g. under a campfire, until you call the function it returns.
+
+three.js's ready-made ambient occlusion (`GTAOPass`) ignores cut-out leaves and turns tree crowns black, so it isn't used.
+
+**Benchmark:** `?seed=1234&perf` waits for the GPU on every frame, so "Render + GPU" is the real cost of a frame even when the display caps the frame rate. The result also lands in `__benchmark` in the console. Only compare runs with the same GPU, resolution and quality.
+
 ### Water and waves
 
 Waves are a sum of five **Gerstner waves** (`world/waves.ts`). The same list drives two things:
 
 - the water shader (`world/Water.ts`), which moves the ocean surface on the GPU;
 - `waveHeight()` on the CPU, which gives gameplay the exact height of that surface.
+
+The colour comes from two places: the seabed loses red light with depth (`TerrainMesh.ts`, which also draws the caustics), and the surface adds sky reflections and the blue scattered back by the water.
 
 So anything that asks `world.surfaceAt(x, z)` (swimming, the camera, later boats or floating items) matches what's on screen. Waves shrink with depth, so the lagoon stays calm and the open sea rolls. The ocean is a round mesh that follows the camera, dense up close and sparse far away.
 

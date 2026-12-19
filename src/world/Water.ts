@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { HeightField } from './HeightField';
 import { sharedUniforms } from './materials';
+import { SKY_GLSL, skyUniforms } from './skyShader';
 import { MAX_WAVE_HEIGHT, WAVE_GRAVITY, WAVES } from './waves';
 
 export interface WaterColors {
@@ -11,9 +12,6 @@ export interface WaterColors {
 
 export interface WaterUniforms {
   uWaterLevel: { value: number };
-  uSunDir: { value: THREE.Vector3 };
-  uSunColor: { value: THREE.Color };
-  uSkyColor: { value: THREE.Color };
   uLightTint: { value: THREE.Color };
   /** World XZ the water grid is centred on (follows the camera). */
   uGridOrigin: { value: THREE.Vector2 };
@@ -130,18 +128,17 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform float uTime;
   uniform float uWaterLevel;
-  uniform vec3 uSunDir;
-  uniform vec3 uSunColor;
-  uniform vec3 uSkyColor;
   uniform vec3 uLightTint;
   uniform vec3 uShallow;
   uniform vec3 uMid;
   uniform vec3 uDeep;
   uniform float uFoamAmount;
+  uniform float uTurbidity;
   varying vec3 vWorld;
   varying vec3 vWaveNormal;
   varying float vCrest;
   ${heightLookup}
+  ${SKY_GLSL}
   #include <fog_pars_fragment>
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -170,35 +167,48 @@ const fragmentShader = /* glsl */ `
     vec3 n = normalize(vWaveNormal + vec3((h0 - hx) / e * detail, 0.0, (h0 - hz) / e * detail));
 
     vec3 viewDir = normalize(cameraPosition - vWorld);
-    float fres = 0.03 + 0.97 * pow(1.0 - max(dot(n, viewDir), 0.0), 5.0);
+    float facing = max(dot(n, viewDir), 0.0);
+    // Distant waves hide each other's grazing sides, so the far sea mirrors less.
+    float fres = 0.02 + 0.98 * pow(1.0 - facing, 5.0) * mix(1.0, 0.55, smoothstep(40.0, 400.0, camDist));
 
-    vec3 water = mix(uShallow, uMid, smoothstep(0.0, 1.6, depth));
-    water = mix(water, uDeep, smoothstep(1.6, 9.0, depth));
+    // Reflection: the sky itself, plus the sun's glitter.
+    vec3 r = reflect(-viewDir, n);
+    r = normalize(vec3(r.x, abs(r.y) + 0.02, r.z));
+    vec3 reflected = skyGradient(r);
+    if (fres > 0.06) reflected = addClouds(reflected, r, 2);
+    float glint = max(dot(r, uSunDir), 0.0);
+    vec3 sparkle = uSunColor * (pow(glint, 600.0) * 14.0 + pow(glint, 60.0) * 0.35) * (1.0 - uNight);
+
+    // Light scattered back by the water: more of it the further you look
+    // through. The seabed dims and turns blue-green by itself (TerrainMesh).
+    vec3 body = mix(uShallow, uMid, smoothstep(0.0, 1.8, depth));
+    body = mix(body, uDeep, smoothstep(1.8, 9.0, depth));
     // Light passing through the thin top of a crest looks greener.
-    water = mix(water, uShallow * 1.15, clamp(vCrest, 0.0, 1.0) * 0.25 * smoothstep(3.0, 9.0, depth));
-    vec3 col = mix(water * uLightTint, uSkyColor, fres * 0.6);
-
-    vec3 r = reflect(-uSunDir, n);
-    float rv = max(dot(r, viewDir), 0.0);
-    col += uSunColor * (pow(rv, 220.0) * 3.0 + pow(rv, 24.0) * 0.1);
+    body = mix(body, uShallow, clamp(vCrest, 0.0, 1.0) * 0.25 * smoothstep(3.0, 9.0, depth));
+    float path = depth * (1.0 + 0.8 * (1.0 - viewDir.y));
+    float clear = exp(-path * uTurbidity);
 
     // Foam: where waves wash onto the sand (moves with them), rolling lines
     // in the shallows, and whitecaps on the tallest crests out at sea.
     float fn = vnoise(vWorld.xz * 2.2 + uTime * 0.25);
+    float bubbles = vnoise(vWorld.xz * 9.0 - uTime * 0.4) * 0.6 + vnoise(vWorld.xz * 21.0 + uTime * 0.3) * 0.4;
     float shore = 1.0 - smoothstep(0.0, 0.22, depth);
     float lines = smoothstep(0.8, 1.0, sin(depth * 16.0 - uTime * 2.0 + vnoise(vWorld.xz * 0.6) * 5.0)) * (1.0 - smoothstep(0.08, 0.55, depth));
     float caps = smoothstep(0.62, 0.95, vCrest) * smoothstep(0.35, 0.8, vnoise(vWorld.xz * 0.7 + uTime * 0.1)) * smoothstep(4.0, 10.0, depth);
-    float foam = clamp(shore * (0.45 + fn * 0.7) + lines * fn * 0.7 + caps * (0.5 + fn * 0.5), 0.0, 1.0) * uFoamAmount;
-    col = mix(col, vec3(0.93, 0.96, 0.95) * uLightTint, foam);
+    float foam = clamp(shore * (0.45 + fn * 0.7) + lines * fn * 0.7 + caps * (0.5 + fn * 0.5), 0.0, 1.0);
+    foam = smoothstep(0.25, 0.85, foam * (0.55 + bubbles * 0.9)) * uFoamAmount;
 
-    float alpha = mix(0.3, 0.95, smoothstep(0.0, 2.6, depth));
-    alpha = max(alpha, foam * 0.9);
-    alpha = max(alpha, fres * 0.8);
-
+    // Premultiplied: what this surface adds, and how much of the bottom it hides.
+    vec3 col = reflected * fres + sparkle + body * uLightTint * (1.0 - fres) * (1.0 - clear);
+    float alpha = 1.0 - (1.0 - fres) * clear;
+    col = mix(col, vec3(0.86, 0.9, 0.9) * uLightTint, foam * 0.9);
+    alpha = mix(alpha, 1.0, foam * 0.9);
+    // Fog on the surface only; whatever shows through has its own.
+    #ifdef USE_FOG
+      col = mix(col, fogColor * alpha, smoothstep(fogNear, fogFar, vFogDepth));
+    #endif
+    // Linear HDR: RenderPipeline does the tone mapping.
     gl_FragColor = vec4(col, alpha);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    #include <fog_fragment>
   }
 `;
 
@@ -211,13 +221,10 @@ const fragmentShader = /* glsl */ `
 export function buildWater(
   hf: HeightField,
   heightTex: THREE.DataTexture,
-  opts: { colors: WaterColors; foam?: number; waves?: boolean; geometry?: THREE.BufferGeometry },
+  opts: { colors: WaterColors; foam?: number; turbidity?: number; waves?: boolean; geometry?: THREE.BufferGeometry },
 ): { mesh: THREE.Mesh; uniforms: WaterUniforms } {
   const uniforms: WaterUniforms = {
     uWaterLevel: { value: 0 },
-    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-    uSunColor: { value: new THREE.Color(1, 1, 1) },
-    uSkyColor: { value: new THREE.Color('#9fd3ea') },
     uLightTint: { value: new THREE.Color(1, 1, 1) },
     uGridOrigin: { value: new THREE.Vector2() },
   };
@@ -225,11 +232,13 @@ export function buildWater(
     vertexShader,
     fragmentShader,
     transparent: true,
+    premultipliedAlpha: true,
     depthWrite: false,
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]) as Record<string, THREE.IUniform>,
   });
   Object.assign(material.uniforms, {
+    ...skyUniforms,
     ...uniforms,
     uTime: sharedUniforms.uTime,
     uWaveScale: { value: opts.waves === false ? 0 : 1 },
@@ -242,6 +251,8 @@ export function buildWater(
     uMid: { value: new THREE.Color(opts.colors.mid) },
     uDeep: { value: new THREE.Color(opts.colors.deep) },
     uFoamAmount: { value: opts.foam ?? 1 },
+    /** How fast the water turns opaque, per metre looked through. */
+    uTurbidity: { value: opts.turbidity ?? 0.22 },
   });
 
   const mesh = new THREE.Mesh(opts.geometry ?? createOceanGrid(), material);

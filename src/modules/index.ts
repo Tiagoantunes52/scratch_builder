@@ -1,5 +1,6 @@
 import type { GameModule } from '../core/Module';
 import { UIModule } from '../ui/UIModule';
+import { BenchmarkModule } from './benchmark/BenchmarkModule';
 import { BuildingModule } from './building/BuildingModule';
 import { CraftingModule } from './crafting/CraftingModule';
 import { InteractionModule } from './interaction/InteractionModule';
@@ -16,8 +17,10 @@ import { WorldModule } from './world/WorldModule';
  * modules above it during init(), and from any module in start().
  *
  * To add a feature (e.g. puzzles), write a GameModule and add it here.
+ *
+ * `benchmarkSeconds` adds the rendering benchmark (`?perf`).
  */
-export function createModules(): GameModule[] {
+export function createModules(benchmarkSeconds?: number): GameModule[] {
   return [
     new TimeModule(),
     new WorldModule(),
@@ -25,6 +28,7 @@ export function createModules(): GameModule[] {
     new NeedsModule(),
     new ProgressionModule(),
     new PlayerModule(),
+    ...(benchmarkSeconds ? [new BenchmarkModule(benchmarkSeconds)] : []),
     new ResourceNodesModule(),
     new InteractionModule(),
     new CraftingModule(),

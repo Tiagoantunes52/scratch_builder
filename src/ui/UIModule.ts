@@ -131,7 +131,7 @@ export class UIModule implements GameModule, UIService {
     const close = () => this.openPanel(null);
     this.registerPanel(new InventoryPanel(ctx.content, this.inventory, crafting, this.progression, close));
     this.registerPanel(new BuildPanel(ctx.content, this.inventory, this.building, this.progression, close));
-    this.registerPanel(new PauseMenu(game, close, () => this.openPanel('credits'), () => this.openPanel('character')));
+    this.registerPanel(new PauseMenu(game, ctx.graphics, close, () => this.openPanel('credits'), () => this.openPanel('character')));
     this.registerPanel(new CharacterPanel(game, ctx.services.get(Tokens.player), () => this.openPanel('pause')));
     const credits = ctx.services.tryGet(Tokens.assets)?.credits() ?? [];
     this.registerPanel(new CreditsPanel(game, credits, () => this.openPanel('pause')));

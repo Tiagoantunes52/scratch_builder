@@ -13,7 +13,7 @@ export interface NodePlacement {
   scale: number;
 }
 
-export type DecorKind = 'grass' | 'fern' | 'flower' | 'shell' | 'pebble' | 'anthurium' | 'reed' | 'shrub';
+export type DecorKind = 'fern' | 'flower' | 'shell' | 'pebble' | 'anthurium' | 'reed' | 'shrub';
 
 export interface DecorPlacement {
   kind: DecorKind;
@@ -366,20 +366,23 @@ function placeCoastRocks(hf: HeightField, rng: Rng, spawn: { x: number; z: numbe
 
 function placeDecor(hf: HeightField, rng: Rng, spring: { x: number; z: number; radius: number }): DecorPlacement[] {
   const out: DecorPlacement[] = [];
-  const want: Array<{ kind: DecorKind; count: number; biomes: Biome[]; scale: [number, number]; variants?: number }> = [
-    { kind: 'grass', count: 4200, biomes: ['grass', 'jungle'], scale: [0.7, 1.4] },
-    { kind: 'fern', count: 900, biomes: ['jungle'], scale: [0.7, 1.3], variants: 4 },
-    { kind: 'flower', count: 350, biomes: ['grass'], scale: [0.7, 1.1] },
+  const want: Array<{ kind: DecorKind; count: number; biomes: Biome[]; scale: [number, number]; variants?: number; clump?: number }> = [
+    { kind: 'fern', count: 1900, biomes: ['jungle'], scale: [0.6, 1.4], variants: 4, clump: 0.75 },
+    { kind: 'flower', count: 350, biomes: ['grass'], scale: [0.7, 1.1], clump: 0.6 },
     { kind: 'shell', count: 260, biomes: ['beach'], scale: [0.7, 1.3] },
     { kind: 'pebble', count: 500, biomes: ['beach', 'rock', 'shallows'], scale: [0.5, 1.4] },
-    { kind: 'anthurium', count: 320, biomes: ['jungle'], scale: [0.8, 1.3], variants: 3 },
+    { kind: 'anthurium', count: 650, biomes: ['jungle'], scale: [0.7, 1.4], variants: 3, clump: 0.6 },
+    { kind: 'shrub', count: 110, biomes: ['jungle'], scale: [0.6, 1.1], variants: 2, clump: 0.3 },
   ];
   const extent = hf.half - 6;
   for (const w of want) {
     let placed = 0;
+    let last: { x: number; z: number } | null = null;
     for (let attempt = 0; attempt < w.count * 12 && placed < w.count; attempt++) {
-      const x = (rng() * 2 - 1) * extent;
-      const z = (rng() * 2 - 1) * extent;
+      // `clump`: the chance to grow next to the previous one, as real plants do.
+      const beside = last && rng() < (w.clump ?? 0) ? last : null;
+      const x: number = beside ? beside.x + (rng() * 2 - 1) * 2.4 : (rng() * 2 - 1) * extent;
+      const z: number = beside ? beside.z + (rng() * 2 - 1) * 2.4 : (rng() * 2 - 1) * extent;
       if (!w.biomes.includes(hf.biomeAt(x, z))) continue;
       if (Math.hypot(x - spring.x, z - spring.z) < spring.radius + 0.5) continue;
       const y = hf.heightAt(x, z);
@@ -389,6 +392,7 @@ function placeDecor(hf: HeightField, rng: Rng, spring: { x: number; z: number; r
       const scale = w.scale[0] + (w.scale[1] - w.scale[0]) * rng();
       const variant = w.variants ? Math.floor(rng() * w.variants) : 0;
       out.push({ kind: w.kind, variant, x, y, z, rot, scale });
+      last = { x, z };
       placed++;
     }
   }

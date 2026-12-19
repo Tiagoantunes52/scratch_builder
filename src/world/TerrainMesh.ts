@@ -286,15 +286,18 @@ export function buildTerrainMesh(
         vec3 terrainNormalSample(sampler2D map, vec2 uv) {
           return texture2D(map, uv).xyz * 2.0 - 1.0;
         }
-        float causticNet(vec2 p, float t) {
+        // Sunlight focused by ripples: thin bright threads around dark cells.
+        // Tiles every 2π units.
+        float caustics(vec2 uv, float t) {
+          vec2 p = mod(uv, 6.28318530718) - 250.0;
           vec2 q = p;
-          float v = 0.0;
-          for (int i = 0; i < 3; i++) {
-            q = vec2(q.x + sin(q.y * 1.7 + t) * 0.6, q.y + cos(q.x * 1.3 - t * 0.8) * 0.6);
-            v += sin(q.x) * sin(q.y);
+          float c = 1.0;
+          for (int i = 0; i < 4; i++) {
+            float ti = t * (1.0 - 3.5 / float(i + 1));
+            q = p + vec2(cos(ti - q.x) + sin(ti + q.y), sin(ti - q.y) + cos(ti + q.x));
+            c += 1.0 / length(vec2(p.x / (sin(q.x + ti) / 0.005), p.y / (cos(q.y + ti) / 0.005)));
           }
-          v = abs(v / 3.0);
-          return pow(1.0 - v, 7.0);
+          return clamp(pow(abs(1.17 - pow(c / 4.0, 1.4)), 8.0), 0.0, 1.0);
         }`,
       )
       .replace(
@@ -377,9 +380,16 @@ export function buildTerrainMesh(
         float wet = 1.0 - smoothstep(-0.05, 0.35, -depthW);
         diffuseColor.rgb *= mix(1.0, 0.74, wet);
         if (depthW > 0.0) {
-          float fade = smoothstep(0.02, 0.3, depthW) * (1.0 - smoothstep(1.8, 6.0, depthW));
-          float c = causticNet(vTerrainWorld.xz * 1.1, uTime * 1.1) + causticNet(vTerrainWorld.xz * 0.7 + 3.1, uTime * 0.8) * 0.6;
-          diffuseColor.rgb += c * 0.32 * fade * uDaylight;
+          float fade = smoothstep(0.02, 0.4, depthW) * (1.0 - smoothstep(2.0, 7.0, depthW));
+          fade *= 1.0 - smoothstep(20.0, 90.0, length(cameraPosition - vTerrainWorld));
+          if (fade > 0.0) {
+            // Two sizes, one turned, so the tiling doesn't show.
+            float c = caustics(vTerrainWorld.xz * 1.3, uTime * 0.55)
+              + caustics(mat2(0.8, -0.6, 0.6, 0.8) * vTerrainWorld.xz * 0.83, uTime * 0.45);
+            diffuseColor.rgb *= 1.0 + (c * 0.75 - 0.1) * fade * uDaylight;
+          }
+          // Water swallows red light first: down to the bottom and back up.
+          diffuseColor.rgb *= exp(-vec3(0.62, 0.11, 0.085) * depthW);
         }`,
       )
       .replace(

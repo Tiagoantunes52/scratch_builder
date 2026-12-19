@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
 import { clamp, smoothstep } from '../core/math';
 import { SHADOW_PROXY_LAYER } from './InstancedLayer';
+import { SKY_GLSL, skyUniforms } from './skyShader';
 
 interface SkyKey {
   h: number;
@@ -48,6 +50,7 @@ const KEYS: SkyKey[] = [
   { h: 24, ...NIGHT },
 ];
 
+const WHITE = new THREE.Color(1, 1, 1);
 const SUNRISE = 5.4;
 const SUNSET = 18.8;
 
@@ -60,24 +63,19 @@ const skyVertex = /* glsl */ `
   }
 `;
 const skyFragment = /* glsl */ `
-  uniform vec3 uZenith;
-  uniform vec3 uHorizon;
-  uniform vec3 uSunDir;
-  uniform vec3 uSunColor;
-  uniform vec3 uMoonDir;
-  uniform float uNight;
+  uniform float uTime;
   varying vec3 vDir;
+  ${SKY_GLSL}
   void main() {
     vec3 d = normalize(vDir);
-    float up = max(d.y, 0.0);
-    vec3 col = mix(uHorizon, uZenith, pow(up, 0.45));
+    vec3 col = skyGradient(d);
     col = mix(col, uHorizon * 0.55, smoothstep(0.0, -0.25, d.y));
     float s = max(dot(d, uSunDir), 0.0);
-    col += uSunColor * (pow(s, 6.0) * 0.18 + pow(s, 60.0) * 0.35) * (1.0 - uNight * 0.8);
-    col += uSunColor * smoothstep(0.9993, 0.9997, s) * 3.0 * step(0.0, uSunDir.y + 0.03);
+    col += uSunColor * smoothstep(0.9993, 0.9997, s) * 12.0 * step(0.0, uSunDir.y + 0.03);
     float m = max(dot(d, uMoonDir), 0.0);
     col += vec3(0.85, 0.9, 1.0) * smoothstep(0.99935, 0.9997, m) * uNight * 1.5;
     col += vec3(0.4, 0.5, 0.8) * pow(m, 40.0) * 0.15 * uNight;
+    col = addClouds(col, d, 5);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -90,7 +88,8 @@ const skyFragment = /* glsl */ `
  */
 export class DayNightRig {
   readonly group = new THREE.Group();
-  readonly sun = new THREE.DirectionalLight(0xffffff, 2);
+  /** Fits two shadow cascades to the view: sharp up close, coarser further out. */
+  readonly sun = new SunLight(0xffffff, 2);
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   readonly fog = new THREE.Fog(0xc4e6f3, 140, 760);
 
@@ -98,34 +97,25 @@ export class DayNightRig {
   readonly lightDir = new THREE.Vector3(0, 1, 0);
   readonly sunDir = new THREE.Vector3(0, 1, 0);
   readonly sunColor = new THREE.Color();
-  readonly skyColor = new THREE.Color();
   readonly lightTint = new THREE.Color(1, 1, 1);
   /** 0 at night, 1 in full day. */
   daylight = 1;
   /** Image-based lighting from an HDR photo, when one is loaded. */
   private env: { azimuth: number; scene: THREE.Scene } | null = null;
 
-  private skyMat: THREE.ShaderMaterial;
   private stars: THREE.Points;
   private key = { a: new THREE.Color(), b: new THREE.Color() };
 
   constructor(scene: THREE.Scene) {
-    this.skyMat = new THREE.ShaderMaterial({
+    const skyMat = new THREE.ShaderMaterial({
       vertexShader: skyVertex,
       fragmentShader: skyFragment,
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: {
-        uZenith: { value: new THREE.Color() },
-        uHorizon: { value: new THREE.Color() },
-        uSunDir: { value: new THREE.Vector3() },
-        uSunColor: { value: new THREE.Color() },
-        uMoonDir: { value: new THREE.Vector3() },
-        uNight: { value: 0 },
-      },
+      uniforms: skyUniforms,
     });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 16), this.skyMat);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 16), skyMat);
     dome.renderOrder = -10;
     dome.frustumCulled = false;
     this.group.add(dome);
@@ -151,20 +141,12 @@ export class DayNightRig {
     scene.add(this.group);
 
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    const cam = this.sun.shadow.camera;
-    cam.left = -48;
-    cam.right = 48;
-    cam.top = 48;
-    cam.bottom = -48;
-    cam.near = 1;
-    cam.far = 320;
-    // Shadow-only stand-ins (cheap LODs) live on their own layer.
-    cam.layers.enable(0);
-    cam.layers.enable(SHADOW_PROXY_LAYER);
+    // Shadow-only stand-ins (cheap LODs) live on their own layer. This mask
+    // counts for both cascades; without it, trees cast no shadow.
+    this.sun.shadow.camera.layers.enable(SHADOW_PROXY_LAYER);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.05;
-    scene.add(this.sun, this.sun.target, this.hemi);
+    scene.add(this.sun, this.hemi);
     scene.fog = this.fog;
   }
 
@@ -190,9 +172,14 @@ export class DayNightRig {
     return out.copy(this.key.a.set(a)).lerp(this.key.b.set(b), t);
   }
 
-  update(hours: number, focus: THREE.Vector3, cameraPos: THREE.Vector3): void {
+  setShadowQuality(mapSize: number, distance: number): void {
+    this.sun.shadow.mapSize.set(mapSize, mapSize);
+    this.sun.shadow.camera.far = distance;
+  }
+
+  update(hours: number, cameraPos: THREE.Vector3): void {
     const { k0, k1, t } = this.sample(hours);
-    const u = this.skyMat.uniforms;
+    const u = skyUniforms;
     this.mix(u.uZenith.value, k0.zenith, k1.zenith, t);
     this.mix(u.uHorizon.value, k0.horizon, k1.horizon, t);
     this.mix(this.sunColor, k0.sun, k1.sun, t);
@@ -202,7 +189,6 @@ export class DayNightRig {
     this.hemi.intensity = k0.hemiI + (k1.hemiI - k0.hemiI) * t;
     if (this.env) this.hemi.intensity *= 0.35;
     this.fog.color.copy(u.uHorizon.value);
-    this.skyColor.copy(u.uHorizon.value).lerp(u.uZenith.value, 0.35);
 
     // Sun arc: rises in the east (+x), sets in the west (-x), tilted south.
     const h = ((hours % 24) + 24) % 24;
@@ -218,6 +204,9 @@ export class DayNightRig {
     u.uSunColor.value.copy(this.sunColor);
     u.uMoonDir.value.copy(moonDir);
     u.uNight.value = night;
+    // Clouds: white by day, the sun's colour at dusk, barely there at night.
+    u.uCloudLit.value.copy(this.sunColor).lerp(WHITE, 0.35).multiplyScalar(0.04 + 1.25 * this.daylight);
+    u.uCloudShade.value.copy(u.uZenith.value).lerp(u.uHorizon.value, 0.6).multiplyScalar(0.5 + 0.22 * this.daylight);
     (this.stars.material as THREE.PointsMaterial).opacity = smoothstep(0.5, 1, night) * 0.9;
 
     // One shadow-casting light: the sun by day, the moon by night, fading out
@@ -235,13 +224,8 @@ export class DayNightRig {
       if (this.sunDir.y > -0.1) s.environmentRotation.y = this.env.azimuth - Math.atan2(this.sunDir.z, this.sunDir.x);
     }
 
-    // Shadow camera follows the player, snapped to texels to avoid shimmering.
-    const texel = (this.sun.shadow.camera.right * 2) / this.sun.shadow.mapSize.x;
-    const fx = Math.round(focus.x / texel) * texel;
-    const fz = Math.round(focus.z / texel) * texel;
-    this.sun.target.position.set(fx, focus.y, fz);
-    this.sun.position.set(fx, focus.y, fz).addScaledVector(this.lightDir, 150);
-    this.sun.target.updateMatrixWorld();
+    // Only the direction counts: the cascades follow the camera by themselves.
+    this.sun.position.copy(this.lightDir);
 
     this.group.position.copy(cameraPos);
   }
