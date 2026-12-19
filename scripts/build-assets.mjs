@@ -10,8 +10,10 @@
  * Models can come as glTF (Poly Haven, Megascans) or FBX (3ds Max exports).
  * Add new assets to the MODELS / TEXTURES lists below.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { Document, getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, textureCompress, weld } from '@gltf-transform/functions';
@@ -885,11 +887,28 @@ async function buildTexture(cfg) {
   mkdirSync(dirname(out), { recursive: true });
   const buf = await img.webp({ quality: 86 }).toBuffer();
   writeFileSync(out, buf);
+  // Optional Basis Universal KTX2 alongside WebP. WebP remains the runtime fallback.
+  // Install KTX-Software (toktx) to enable this without adding a Node native dependency.
+  let ktx2Url;
+  const temp = mkdtempSync(join(tmpdir(), 'scratch-ktx2-'));
+  try {
+    const input = join(temp, `${cfg.name}.png`);
+    const ktxOut = join(OUT, 'textures', `${cfg.name}.ktx2`);
+    writeFileSync(input, await sharp(src).resize(cfg.size, cfg.size).png().toBuffer());
+    const args = ['--t2', '--encode', 'uastc', '--uastc_quality', '2', '--genmipmap'];
+    if (/_color$/.test(cfg.name)) args.push('--assign_oetf', 'srgb');
+    args.push(ktxOut, input);
+    const encoded = spawnSync('toktx', args, { encoding: 'utf8' });
+    if (!encoded.error && encoded.status === 0 && existsSync(ktxOut)) ktx2Url = `textures/${cfg.name}.ktx2`;
+    else if (encoded.error?.code !== 'ENOENT') console.warn(`  ! KTX2 skipped for ${cfg.name}: ${encoded.stderr || encoded.error || `toktx exited ${encoded.status}`}`);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
   // Average colour (linear RGB), so the game can use the texture as detail
   // on top of its own colour palette.
   const { channels } = await sharp(buf).stats();
   const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-  manifest.textures[cfg.name] = { url: `textures/${cfg.name}.webp`, average: channels.slice(0, 3).map((ch) => +lin(ch.mean).toFixed(4)) };
+  manifest.textures[cfg.name] = { url: `textures/${cfg.name}.webp`, ...(ktx2Url ? { ktx2Url } : {}), average: channels.slice(0, 3).map((ch) => +lin(ch.mean).toFixed(4)) };
   credit(cfg.credit);
   console.log(`  ${cfg.name}: ${(buf.length / 1024).toFixed(0)} KB → ${out}`);
 }
