@@ -1,4 +1,5 @@
 import './styles.css';
+import * as THREE from 'three';
 import { AssetLibrary } from './assets/AssetLibrary';
 import { applyAssetBindings } from './assets/bindings';
 import { CONFIG } from './config';
@@ -33,11 +34,11 @@ let assetsReady: Promise<AssetLibrary> | null = null;
 let physicsReady: Promise<void> | null = null;
 
 /** Load the art once; every island after that reuses it. */
-function loadAssets(onProgress: (text: string, fraction: number) => void): Promise<AssetLibrary> {
+function loadAssets(renderer: THREE.WebGLRenderer, onProgress: (text: string, fraction: number) => void): Promise<AssetLibrary> {
   if (!assetsReady) {
     const lib = new AssetLibrary();
     assetsReady = lib
-      .load((done, total) => onProgress(total ? `Loading island art… ${done}/${total}` : 'Loading island art…', total ? done / total : 0))
+      .load((done, total) => onProgress(total ? `Loading island art… ${done}/${total}` : 'Loading island art…', total ? done / total : 0), renderer)
       .then(() => {
         const bound = applyAssetBindings(lib);
         if (bound.length) console.info(`[assets] using real models for: ${bound.join(', ')}`);
@@ -51,10 +52,12 @@ async function startGame(save: SaveData | null, seed: number) {
   const label = h('div', null, 'Washing ashore…');
   const fill = h('div', { class: 'loading-fill' });
   app.replaceChildren(h('div', { class: 'loading' }, h('div', { class: 'loading-box' }, label, h('div', { class: 'loading-bar' }, fill))));
+  // Create the renderer before loading assets: KTX2Loader needs its GPU capabilities.
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   // The physics engine (WebAssembly) and the art load side by side.
   physicsReady ??= initPhysics();
   const [assets] = await Promise.all([
-    loadAssets((text, f) => {
+    loadAssets(renderer, (text, f) => {
       label.textContent = text;
       fill.style.width = `${Math.round(f * 100)}%`;
     }),
@@ -68,6 +71,7 @@ async function startGame(save: SaveData | null, seed: number) {
       app.replaceChildren();
       const game = new Game({
         assets,
+        renderer,
         container: app,
         content,
         modules: createModules(),
