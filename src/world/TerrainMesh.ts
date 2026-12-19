@@ -155,6 +155,8 @@ export function buildTerrainMesh(
   let layerScratch = new Float32Array(layers.length);
   for (let pass = 0; pass < 3; pass++) {
     const out = layerScratch;
+    // Accumulated into below, and from pass 2 on it holds an older pass's result.
+    out.fill(0);
     for (let iz = 0; iz < n; iz++) {
       for (let ix = 0; ix < n; ix++) {
         let k = 0;
