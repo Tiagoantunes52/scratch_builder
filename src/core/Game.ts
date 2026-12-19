@@ -20,6 +20,8 @@ export interface GameOptions {
   save?: SaveData | null;
   /** Loaded art; without it everything uses placeholder models. */
   assets?: AssetLibrary;
+  /** Renderer created before asset loading so KTX2 can detect GPU support. */
+  renderer?: THREE.WebGLRenderer;
   onNewGame: () => void;
 }
 
@@ -56,14 +58,17 @@ export class Game implements GameControls {
       ids.add(m.id);
     }
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    const renderer = opts.renderer ?? new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(opts.container.clientWidth, opts.container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    // Soft PCF filtering reduces the visibly hard edges on the moving sun shadows.
+    // Keep the existing 2048² shadow map: increasing its area is a separate,
+    // measurable quality/performance trade-off rather than a free improvement.
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.className = 'game-canvas';
     opts.container.appendChild(renderer.domElement);
 

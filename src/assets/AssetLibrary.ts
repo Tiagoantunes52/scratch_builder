@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { applyPropShader } from '../world/materials';
 import type { Model } from '../world/models/registry';
 
@@ -20,7 +21,7 @@ export interface AssetCredit {
 
 export interface AssetManifest {
   models: Record<string, { url: string; variants: string[]; lods: number }>;
-  textures: Record<string, { url: string; average: [number, number, number] }>;
+  textures: Record<string, { url: string; ktx2Url?: string; average: [number, number, number] }>;
   /** HDR image used for image-based lighting, with where its sun is. */
   environment?: { url: string; sunAzimuth: number; sunElevation: number } | null;
   /** One entry per asset in use. */
@@ -102,7 +103,7 @@ export class AssetLibrary {
 
   constructor(private readonly baseUrl = `${import.meta.env.BASE_URL}assets/`) {}
 
-  async load(onProgress?: ProgressFn): Promise<void> {
+  async load(onProgress?: ProgressFn, renderer?: THREE.WebGLRenderer): Promise<void> {
     try {
       const res = await fetch(`${this.baseUrl}assets.json`, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -113,6 +114,10 @@ export class AssetLibrary {
     }
 
     const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const ktx2Loader = renderer
+      ? new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}basis/`).setWorkerLimit(2).detectSupport(renderer)
+      : null;
+    if (ktx2Loader) gltfLoader.setKTX2Loader(ktx2Loader);
     const texLoader = new THREE.TextureLoader();
     const jobs: Array<{ label: string; run: () => Promise<void> }> = [
       ...Object.entries(this.manifest.models).map(([key, m]) => ({
@@ -124,7 +129,17 @@ export class AssetLibrary {
       ...Object.entries(this.manifest.textures).map(([key, t]) => ({
         label: key,
         run: async () => {
-          const tex = await texLoader.loadAsync(this.baseUrl + t.url);
+          let tex: THREE.Texture;
+          if (t.ktx2Url && ktx2Loader) {
+            try {
+              tex = await ktx2Loader.loadAsync(this.baseUrl + t.ktx2Url);
+            } catch (err) {
+              console.warn(`[assets] KTX2 texture "${key}" failed; using WebP fallback`, err);
+              tex = await texLoader.loadAsync(this.baseUrl + t.url);
+            }
+          } else {
+            tex = await texLoader.loadAsync(this.baseUrl + t.url);
+          }
           tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
           tex.colorSpace = COLOR_TEXTURES.test(key) ? THREE.SRGBColorSpace : THREE.NoColorSpace;
           this.textures.set(key, tex);
@@ -167,6 +182,7 @@ export class AssetLibrary {
         }
       }),
     );
+    ktx2Loader?.dispose();
     if (ch && parts.clips && Object.keys(parts.bodies).length) {
       this.character = { meta: ch, bodies: parts.bodies, hair: parts.hair, clips: parts.clips };
     }
