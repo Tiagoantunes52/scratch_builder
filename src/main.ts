@@ -20,6 +20,7 @@ const app = document.getElementById('app')!;
 const content = createBaseContent();
 const saves = new SaveManager(new LocalSaveStorage(), CONFIG.save.key, MIGRATIONS);
 const params = new URLSearchParams(location.search);
+const benchmarkMode = params.has('perf');
 
 declare global {
   interface Window {
@@ -77,6 +78,7 @@ async function startGame(save: SaveData | null, seed: number) {
         modules: createModules(),
         seed: save?.seed ?? seed,
         save,
+        benchmark: benchmarkMode,
         saveManager: saves,
         onNewGame: () => {
           // Tear down the current island and start a fresh one in place.

@@ -40,6 +40,22 @@ body,
   cursor: grabbing;
 }
 
+.render-benchmark {
+  position: absolute;
+  z-index: 20;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(8, 14, 18, 0.82);
+  color: #d8f6df;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  pointer-events: none;
+  white-space: pre;
+}
+
 .ui-root,
 .hud {
   position: absolute;

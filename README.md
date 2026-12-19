@@ -30,6 +30,7 @@ Useful URL options while developing:
 
 - `?seed=1234`: start a fresh island with a specific seed (the same seed always gives the same island)
 - `?continue`: skip the start screen and load the save
+- `?seed=1234&perf`: start the fixed-seed rendering benchmark with a repeatable camera orbit and live renderer counters. Leave controls untouched when comparing runs.
 
 In the browser console, `__game` is the running game and `__tokens` the service tokens, e.g.
 `__game.ctx.services.get(__tokens.inventory).give('palm_log', 10)`.

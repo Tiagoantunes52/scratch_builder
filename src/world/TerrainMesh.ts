@@ -118,9 +118,12 @@ export function buildTerrainMesh(
     }
   }
 
-  // Soften biome borders with a couple of box-blur passes.
+  // Soften biome borders with a couple of box-blur passes. Reuse a pair of
+  // buffers: allocating a full terrain-sized array for every pass creates
+  // avoidable garbage during island generation.
+  let colorScratch = new Float32Array(colors.length);
   for (let pass = 0; pass < 2; pass++) {
-    const out = new Float32Array(colors.length);
+    const out = colorScratch;
     for (let iz = 0; iz < n; iz++) {
       for (let ix = 0; ix < n; ix++) {
         let r = 0;
@@ -145,11 +148,13 @@ export function buildTerrainMesh(
         out[o + 2] = b / k;
       }
     }
+    colorScratch = colors;
     colors = out;
   }
 
+  let layerScratch = new Float32Array(layers.length);
   for (let pass = 0; pass < 3; pass++) {
-    const out = new Float32Array(layers.length);
+    const out = layerScratch;
     for (let iz = 0; iz < n; iz++) {
       for (let ix = 0; ix < n; ix++) {
         let k = 0;
@@ -167,6 +172,7 @@ export function buildTerrainMesh(
         for (let c = 0; c < 4; c++) out[o + c] /= k;
       }
     }
+    layerScratch = layers;
     layers = out;
   }
 
