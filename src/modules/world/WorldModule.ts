@@ -131,7 +131,9 @@ export class WorldModule implements GameModule, WorldService {
   private terrainTextures(ctx: GameContext): TerrainTextures | null {
     const assets = ctx.services.tryGet(Tokens.assets);
     if (!assets) return null;
-    const aniso = Math.min(8, ctx.renderer.capabilities.getMaxAnisotropy());
+    // Higher anisotropy keeps scanned terrain detail crisp at grazing camera angles.
+    // Respect the device limit; unlike increasing texture resolution, this adds no asset bytes.
+    const aniso = Math.min(16, ctx.renderer.capabilities.getMaxAnisotropy());
     const layer = (name: string): TerrainLayer | undefined => {
       const map = assets.texture(`${name}_color`);
       const normal = assets.texture(`${name}_normal`);
