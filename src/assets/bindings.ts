@@ -18,7 +18,7 @@ export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOption
   small_tree: { asset: 'small_tree', scale: 1.1, yOffset: -0.03, lodDistances: [36, Infinity] },
   // "Flora" coconut palm (≈12 m, scaled to ≈8.5 m), mixed with the fan palm (see palm in content/nodes.ts).
   coconut_palm: { asset: 'coconut_palm', scale: 0.72, yOffset: -0.05, lodDistances: [35, Infinity] },
-  // "Free game ready palm" (a fan palm, ≈8 m).
+  // "Plant Series – Palm Tree" (a fan palm, ≈8 m).
   palm: { asset: 'fan_palm', scale: 1, yOffset: -0.05, lodDistances: [35, Infinity] },
   // "Cordyline indivisa" (Fab, ≈5.4 m) as the cabbage tree.
   cabbage_tree: { asset: 'cordyline', scale: 0.85, yOffset: -0.03, lodDistances: [40, Infinity] },

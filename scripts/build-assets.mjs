@@ -19,7 +19,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, meshopt, prune, textureCompress, weld } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import { buildCharacter } from './build-character.mjs';
+import { buildCharacter, CHARACTER } from './build-character.mjs';
 
 const SRC = process.env.ASSETS_SRC ?? 'assets-src';
 const OUT = 'public/assets';
@@ -75,13 +75,15 @@ const CREDITS = {
     changes: 'Crown and stem merged, simplified into two levels of detail, textures resized and recompressed.',
   },
   fanPalm: {
-    // Author unknown so far: add `author` once known.
-    title: 'Free Game Ready Palm',
-    source: 'source to fill in',
-    licence: 'licence to check',
+    title: 'Plant Series – Palm Tree',
+    author: 'Luigi Maria di Silvestre (UPWARD / Spazio Silvestre)',
+    source: 'Sketchfab',
+    url: 'https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098',
+    licence: 'CC BY',
     usedFor: 'Palm trees (fan palms)',
-    changes: 'Converted from FBX, trunk simplified, textures recompressed.',
+    changes: 'Converted from FBX, trunk simplified and given a different bark texture, textures recompressed.',
   },
+  fanPalmBark: { ...POLY_HAVEN, title: 'Palm Tree Bark', url: 'https://polyhaven.com/a/palm_tree_bark', usedFor: 'Trunks of the fan palms' },
   cordyline: {
     title: 'Cordyline indivisa',
     author: 'Katerina Bondarenko',
@@ -104,16 +106,18 @@ const CREDITS = {
     author: 'EVOLVE Studio',
     source: 'Fab',
     url: 'https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f',
-    licence: 'licence to check',
+    // Free in Fab's "Personal" tier; the "Professional" tier is paid.
+    licence: 'Fab Standard License',
     usedFor: 'The hut you build as your first shelter',
     changes: 'Converted from FBX, centred, given a second level of detail, textures resized and recompressed.',
   },
   pondScene: {
     title: 'Low Poly Tree Scene Free',
     author: 'Nicholas 3D',
-    source: 'Fab',
-    url: 'https://www.fab.com/listings/38e872cc-bb49-4f70-b063-68bc92bbb57e',
-    licence: 'licence to check',
+    // Downloaded from Fab; the author's own Sketchfab page for the same model states the licence.
+    source: 'Sketchfab',
+    url: 'https://sketchfab.com/3d-models/low-poly-tree-scene-free-89daa5e21f0d4f08a59dba0d566e88bd',
+    licence: 'CC BY',
     usedFor: 'Reeds, shrubs and muddy banks around the pond',
     changes: 'Grass tufts, two trees and the ground texture taken out of the scene; textures resized and recompressed.',
   },
@@ -310,10 +314,11 @@ const MODELS = [
     ],
   },
   {
-    // "Free game ready palm" (FBX): a fan palm, already light (≈3,400 triangles).
+    // "Plant Series – Palm Tree" (FBX): a fan palm, already light (≈3,400 triangles).
+    // Its own bark came from Textures.com, whose terms are stricter, so a CC0 one replaces it.
     name: 'fan_palm',
     src: 'free-game-ready-palm/source/Palm.fbx',
-    credit: CREDITS.fanPalm,
+    credit: [CREDITS.fanPalm, CREDITS.fanPalmBark],
     textureSize: 1024,
     fbx: {
       // The file is ≈41 m tall in its own units; this makes an ≈8 m palm.
@@ -321,8 +326,8 @@ const MODELS = [
       parts: { PalmBark: ['bark', 'bark'], PalmLeaf: ['fronds', 'fronds'] },
       materials: {
         bark: {
-          color: 'free-game-ready-palm/textures/PalmBark_BaseColor.png',
-          normal: 'free-game-ready-palm/textures/PalmBark_Normal.png',
+          color: 'palm_tree_bark_1k/palm_tree_bark_diff_1k.jpg',
+          normal: 'palm_tree_bark_1k/palm_tree_bark_nor_gl_1k.jpg',
           roughness: 0.85,
         },
         // The frond image carries its own alpha.
@@ -374,10 +379,11 @@ const TEXTURES = [
 /** Written to public/assets/assets.json so the game knows what exists. */
 const manifest = { models: {}, textures: {}, environment: null, credits: [] };
 
-/** Record an asset's credit (once per credit, in build order). */
-function credit(c) {
-  if (!c) return;
-  if (!manifest.credits.some((x) => x.title === c.title)) manifest.credits.push({ ...c });
+/** Record an asset's credit, or several (once per credit, in build order). */
+function credit(credits) {
+  for (const c of [credits ?? []].flat()) {
+    if (!manifest.credits.some((x) => x.title === c.title)) manifest.credits.push({ ...c });
+  }
 }
 
 const io = new NodeIO()
@@ -1030,7 +1036,12 @@ await MeshoptEncoder.ready;
 // `npm run assets -- forest_hut character` rebuilds only what's named, keeping the rest.
 const only = process.argv.slice(2);
 const wanted = (name) => !only.length || only.includes(name);
-if (only.length) Object.assign(manifest, JSON.parse(readFileSync(join(OUT, 'assets.json'), 'utf8')));
+if (only.length) {
+  Object.assign(manifest, JSON.parse(readFileSync(join(OUT, 'assets.json'), 'utf8')));
+  // Credits follow CREDITS even for what isn't rebuilt: new wording comes through, dropped assets go.
+  const known = new Map([...Object.values(CREDITS), ...Object.values(CHARACTER.credits)].map((c) => [c.title, c]));
+  manifest.credits = manifest.credits.filter((c) => known.has(c.title)).map((c) => ({ ...known.get(c.title) }));
+}
 console.log('Models');
 for (const m of MODELS) if (wanted(m.name)) await buildModel(m);
 console.log('Textures');
@@ -1067,10 +1078,10 @@ function creditsMarkdown(credits) {
   if (has('CC0')) out.push('CC0 assets need no attribution; Poly Haven appreciates a link.', '');
   if (has('Fab Standard License')) {
     out.push(
-      'The Megascans textures are used under the Fab Standard License. A web game ships its',
-      "files to the player's browser, so check the licence's distribution terms before",
-      'publishing the game publicly, or swap them for CC0 textures (Poly Haven and',
-      'ambientCG have sand, rock and soil sets).',
+      'Assets under the Fab Standard License may be built into the game, but not given away',
+      'on their own. Fab allows sharing the files through a private repository; a public one',
+      "offers them to everyone. Check Fab's terms (https://www.fab.com/eula) before publishing,",
+      'or swap these assets for CC0 ones (Poly Haven and ambientCG have similar ones).',
       '',
     );
   }

@@ -8,15 +8,14 @@ The game shows the same list under Menu → Credits.
 | Island Tree 03 |  | Hardwood trees, bark of building logs | [Poly Haven](https://polyhaven.com/a/island_tree_03) | CC0 |
 | Tree Small 02 |  | Hardwood trees, bark of building logs | [Poly Haven](https://polyhaven.com/a/tree_small_02) | CC0 |
 | Coconut Palm (Cocos nucifera) | Peak and Tower | Palm trees | Flora library | CC BY |
-| Low Poly Tree Scene Free | Nicholas 3D | Reeds, shrubs and muddy banks around the pond | [Fab](https://www.fab.com/listings/38e872cc-bb49-4f70-b063-68bc92bbb57e) | licence to check |
+| Low Poly Tree Scene Free | Nicholas 3D | Reeds, shrubs and muddy banks around the pond | [Sketchfab](https://sketchfab.com/3d-models/low-poly-tree-scene-free-89daa5e21f0d4f08a59dba0d566e88bd) | CC BY |
 | Historic Gemstone Mineral Quartz Stone Hard 02 |  | Flint outcrops | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Beach Rock |  | Loose stones, campfire rings, and rocks at the pond, spring and tide pools | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Fern 02 |  | Jungle ferns | [Poly Haven](https://polyhaven.com/a/fern_02) | CC0 |
 | Coast Rocks 03 |  | Rocky patches along the shore | [Poly Haven](https://polyhaven.com/a/coast_rocks_03) | CC0 |
 | Anthurium Botany 01 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/anthurium_botany_01) | CC0 |
 | Cordyline indivisa | Katerina Bondarenko | Cabbage trees | [Fab](https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757) | CC BY |
-| Forest Hut Free Prop | EVOLVE Studio | The hut you build as your first shelter | [Fab](https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f) | licence to check |
-| Free Game Ready Palm |  | Palm trees (fan palms) | source to fill in | licence to check |
+| Forest Hut Free Prop | EVOLVE Studio | The hut you build as your first shelter | [Fab](https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f) | Fab Standard License |
 | Thai Rippled Sand |  | Beach sand | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Aerial Beach 01 |  | Wet sand and lagoon floor | [Poly Haven](https://polyhaven.com/a/aerial_beach_01) | CC0 |
 | Layered Rock Cliff |  | Rocky highlands and cliffs | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
@@ -25,21 +24,23 @@ The game shows the same list under Menu → Credits.
 | Quarry 02 (HDR) |  | Daytime lighting | [Poly Haven](https://polyhaven.com/a/quarry_02) | CC0 |
 | Universal Base Characters | Quaternius | The player character (bodies and hair) | [quaternius.com](https://quaternius.com) | CC0 |
 | Universal Animation Library 1 and 2 | Quaternius | Player animations | [quaternius.com](https://quaternius.com) | CC0 |
+| Plant Series – Palm Tree | Luigi Maria di Silvestre (UPWARD / Spazio Silvestre) | Palm trees (fan palms) | [Sketchfab](https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098) | CC BY |
+| Palm Tree Bark |  | Trunks of the fan palms | [Poly Haven](https://polyhaven.com/a/palm_tree_bark) | CC0 |
 
 CC0 assets need no attribution; Poly Haven appreciates a link.
 
-The Megascans textures are used under the Fab Standard License. A web game ships its
-files to the player's browser, so check the licence's distribution terms before
-publishing the game publicly, or swap them for CC0 textures (Poly Haven and
-ambientCG have sand, rock and soil sets).
+Assets under the Fab Standard License may be built into the game, but not given away
+on their own. Fab allows sharing the files through a private repository; a public one
+offers them to everyone. Check Fab's terms (https://www.fab.com/eula) before publishing,
+or swap these assets for CC0 ones (Poly Haven and ambientCG have similar ones).
 
 CC BY assets: commercial use is fine, as long as the game credits each one (title and
 author), names the licence, and says how it was changed. The game does this on its
 Credits page. Changes made here:
 
 - Coconut Palm (Cocos nucifera) by Peak and Tower: Crown and stem merged, simplified into two levels of detail, textures resized and recompressed.
+- Low Poly Tree Scene Free by Nicholas 3D: Grass tufts, two trees and the ground texture taken out of the scene; textures resized and recompressed.
 - Cordyline indivisa by Katerina Bondarenko: Converted from FBX, simplified into two levels of detail, textures resized and recompressed.
-
-Entries marked "to fill in" or "to check" still need their details before the game is published.
+- Plant Series – Palm Tree by Luigi Maria di Silvestre (UPWARD / Spazio Silvestre): Converted from FBX, trunk simplified and given a different bark texture, textures recompressed.
 
 All files here were optimised for the web by `scripts/build-assets.mjs`.

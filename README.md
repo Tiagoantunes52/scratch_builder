@@ -143,13 +143,13 @@ Content refers to models **by name** (`palm`, `hardwood`, …). A name resolves 
 Assets in use (see `public/assets/CREDITS.md` for sources and licences):
 
 - **Island Tree 03** and **Tree Small 02** (Poly Haven) are the jungle's hardwood trees, two levels of detail each. Each tree uses one or the other (about 40/60), so the jungle isn't one tree repeated.
-- **Coconut palm** ("Flora", glTF) and **Free Game Ready Palm** (FBX, a fan palm) are the palms, about two coconut palms for every fan palm, two levels of detail each.
+- **Coconut palm** ("Flora", glTF) and **Plant Series – Palm Tree** (Sketchfab, a fan palm, with a Poly Haven bark) are the palms, about two coconut palms for every fan palm, two levels of detail each.
 - **Cordyline indivisa** (Fab, FBX) is the cabbage tree, with two levels of detail.
 - **Anthurium** and **Fern 02** (Poly Haven) are jungle undergrowth, in three and four variants.
 - **Coast Rocks 03** (Poly Haven) makes a few rocky patches at the waterline around the island. They're solid (a collider built from the rock's own shape, so you can climb onto them) but not resources.
 - **Quartz Stone** (Megascans), scaled up, is the flint outcrops in the highlands. **Beach Rock** (Megascans) is the rocks around the pond, the loose stones, campfire rings, and the rock of the spring and tide pools. Building logs reuse the two jungle trees' bark.
 - **Forest Hut Free Prop** (Fab, EVOLVE Studio) is the lean-to you build: a pole frame with a mossy, patched tarp, scaled up a little so you can stand under the front.
-- **Low Poly Tree Scene Free** (Fab) dresses the pond: its grass tufts are the reeds at the water's edge, its two small trees stand around it, and its ground texture makes the muddy banks.
+- **Low Poly Tree Scene Free** (Sketchfab) dresses the pond: its grass tufts are the reeds at the water's edge, its two small trees stand around it, and its ground texture makes the muddy banks.
 - Terrain photo layers, each adding detail on top of the game's own colours:
   - **Thai Rippled Sand** (Megascans) on the beach, and **Aerial Beach 01** (Poly Haven) on the wet sand and lagoon floor.
   - **Leafy Grass** (Poly Haven) on the grassland.
@@ -186,7 +186,7 @@ cd .. && npm run assets
 
 To add a new asset:
 
-1. Add who made it to `CREDITS` in `scripts/build-assets.mjs` (title, author, source, licence; for CC BY also what you changed).
+1. Add who made it to `CREDITS` in `scripts/build-assets.mjs` (title, author, source, licence; for CC BY also what you changed). A test fails while any licence is unknown.
 2. Add it to `MODELS` or `TEXTURES` there, pointing at that credit.
 3. Run `npm run assets`. This also regenerates `public/assets/CREDITS.md` and the in-game Credits page (Menu → Credits), which lists only the assets in use.
 4. Bind it to a model name in `src/assets/bindings.ts`.
