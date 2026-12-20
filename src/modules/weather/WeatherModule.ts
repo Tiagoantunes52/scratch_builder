@@ -57,6 +57,10 @@ export class WeatherModule implements GameModule, WeatherService {
     return this.at(totalHours).rain;
   }
 
+  stormAt(totalHours: number): number {
+    return this.at(totalHours).storm;
+  }
+
   update(dt: number): void {
     const { clouds, rain, storm } = this.at(this.time.totalHours);
     this.clouds = clouds;

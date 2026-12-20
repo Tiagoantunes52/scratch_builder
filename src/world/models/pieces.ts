@@ -21,7 +21,14 @@ export interface PieceParams {
   legs?: number[];
   /** Steps: vertical drop from deck to ground. */
   drop?: number;
+  /** Thatch: how worn it looks, from 0 (new) to WORN_OUT. Not saved: it follows from the wear. */
+  worn?: number;
 }
+
+/** The last look of worn thatch: hardly anything left. */
+export const WORN_OUT = 4;
+/** Share of the thatch missing at each stage. */
+const THATCH_LOSS = [0, 0.1, 0.22, 0.38, 0.75];
 
 export interface PieceBuild {
   object: THREE.Object3D;
@@ -134,11 +141,9 @@ const roof: PieceBuilder = (t, cfg) => {
   const wood = new Timber(rng);
   const half = cfg.cellSize / 2 + 0.35;
   const rise = 1.1;
-  // Dark underside, so no light shows between the strips.
-  const lining = new THREE.ConeGeometry((half - 0.04) * Math.SQRT2, rise - 0.04, 4, 1, true).rotateY(Math.PI / 4).translate(0, rise / 2 - 0.02, 0);
-  wood.add('fibre', lining, '#7d6538');
+  const loss = THATCH_LOSS[t.params.worn ?? 0];
   for (let side = 0; side < 4; side++) {
-    thatchSlope(wood, rng, { eaveHalf: half, ridgeHalf: 0.06, run: half, rise, rows: 9, place: new THREE.Matrix4().makeRotationY((side * Math.PI) / 2) });
+    thatchSlope(wood, rng, { eaveHalf: half, ridgeHalf: 0.06, run: half, rise, rows: 9, loss, place: new THREE.Matrix4().makeRotationY((side * Math.PI) / 2) });
     // Hip rafters, seen from below.
     const a = (side * Math.PI) / 2 + Math.PI / 4;
     wood.log('bark', v3(Math.cos(a) * half * 1.36, 0.0, Math.sin(a) * half * 1.36), v3(0, rise - 0.08, 0), 0.04, 0.032);
@@ -298,12 +303,8 @@ const leanTo: PieceBuilder = (t) => {
   // Rafters down the slope, with battens across them for the thatch.
   for (const x of [-1.5, -0.75, 0, 0.75, 1.5]) wood.log('bark', at(x, -0.07, 0.05), at(x, 1.02, 0), 0.034, 0.028);
   for (const s of [0.25, 0.5, 0.75]) wood.log('bark', at(-half - 0.05, s, 0.06), at(half + 0.05, s, 0.06), 0.022, 0.02);
-  // Dark backing, so the sky doesn't show between the leaves.
-  const lining = new THREE.PlaneGeometry(half * 2 + 0.1, Math.hypot(run, ridgeY) * 0.98);
-  lining.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2 - Math.atan2(ridgeY, run)).setPosition(at(0, 0.5, 0.09)));
-  wood.add('fibre', lining, '#6f6238');
   const place = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0.08, ridgeZ);
-  thatchSlope(wood, rng, { eaveHalf: half + 0.12, ridgeHalf: half + 0.12, run, rise: ridgeY, rows: 12, place, colors: ['#a59a58', '#7f8a45'] });
+  thatchSlope(wood, rng, { eaveHalf: half + 0.12, ridgeHalf: half + 0.12, run, rise: ridgeY, rows: 12, place, loss: THATCH_LOSS[t.params.worn ?? 0], colors: ['#a59a58', '#7f8a45'] });
   // A bed of leaves.
   for (let i = 0; i < 70; i++) {
     const strip = new THREE.PlaneGeometry(0.07 + rng() * 0.05, 0.6 + rng() * 0.35).rotateX(-Math.PI / 2);

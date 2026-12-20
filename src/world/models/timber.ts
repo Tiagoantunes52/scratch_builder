@@ -185,12 +185,41 @@ export class Timber {
   }
 }
 
+/** Side of the patches that storms tear out of thatch, in metres. */
+const PATCH = 0.34;
+
+/** Whether the patch at a spot on a slope is gone: across, and down from the ridge. `loss` is the share missing. */
+function isTorn(across: number, down: number, loss: number): boolean {
+  const i = Math.floor(across / PATCH) + 64;
+  const j = Math.floor(down / PATCH);
+  return createRng(i * 7919 + j * 104729 + 5)() < loss;
+}
+
 /**
  * One slope of shaggy thatch: overlapping rows of hanging leaf strips on the
- * triangle or trapezoid between an eave and a ridge of the given half widths.
+ * triangle or trapezoid between an eave and a ridge of the given half widths,
+ * on a dark backing that keeps the sky from showing through. `loss` (0..1) tears
+ * patches out of both.
  */
-export function thatchSlope(timber: Timber, rng: Rng, opts: { eaveHalf: number; ridgeHalf: number; run: number; rise: number; rows: number; place: THREE.Matrix4; colors?: [main: string, other: string] }): void {
-  const { eaveHalf, ridgeHalf, run, rise, rows, place, colors = ['#cdb072', '#a3894f'] } = opts;
+export function thatchSlope(timber: Timber, rng: Rng, opts: { eaveHalf: number; ridgeHalf: number; run: number; rise: number; rows: number; place: THREE.Matrix4; colors?: [main: string, other: string]; loss?: number }): void {
+  const { eaveHalf, ridgeHalf, run, rise, rows, place, colors = ['#cdb072', '#a3894f'], loss = 0 } = opts;
+  const slopeLength = Math.hypot(run, rise);
+  const cells = Math.ceil(slopeLength / PATCH);
+  const point = (x: number, d: number) => new THREE.Vector3(x, rise * (1 - d / slopeLength), (run * d) / slopeLength);
+  for (let j = 0; j < cells; j++) {
+    const [d0, d1] = [(j / cells) * slopeLength, ((j + 1) / cells) * slopeLength];
+    const halfAt = (d: number) => ridgeHalf + (eaveHalf - ridgeHalf) * (d / slopeLength) - 0.04;
+    const edge = halfAt(d1);
+    for (let x = -Math.ceil(edge / PATCH) * PATCH; x < edge; x += PATCH) {
+      if (isTorn(x + PATCH / 2, (d0 + d1) / 2, loss)) continue;
+      const clip = (v: number, d: number) => Math.max(-halfAt(d), Math.min(halfAt(d), v));
+      const corners = [point(clip(x, d0), d0), point(clip(x, d1), d1), point(clip(x + PATCH, d0), d0), point(clip(x + PATCH, d1), d1)];
+      const quad = new THREE.BufferGeometry().setFromPoints([0, 1, 2, 1, 3, 2].map((k) => corners[k]));
+      quad.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 2, 1, 3, 2].flatMap((k) => [corners[k].x, corners[k].z]), 2));
+      quad.computeVertexNormals();
+      timber.add('fibre', quad.applyMatrix4(place), '#75643a', 0.04);
+    }
+  }
   const down = new THREE.Vector3(0, -rise, run).normalize();
   const out = new THREE.Vector3(0, run, rise).normalize();
   const slope = Math.hypot(run, rise);
@@ -214,9 +243,13 @@ export function thatchSlope(timber: Timber, rng: Rng, opts: { eaveHalf: number; 
         new THREE.Float32BufferAttribute([top.x - w, top.y, top.z, bottom.x - w * 0.5, bottom.y, bottom.z, top.x + w, top.y, top.z, bottom.x - w * 0.5, bottom.y, bottom.z, bottom.x + w * 0.5, bottom.y - 0.02, bottom.z, top.x + w, top.y, top.z], 3),
       );
       const u = rng() * 3;
+      const color = rng() < 0.2 ? colors[1] : colors[0];
+      // A strip hangs over the patch it's tied to and the one below.
+      const fromRidge = slopeLength * (1 - Math.min(1, t + 1 / rows));
+      if (loss && (isTorn(x, fromRidge, loss) || isTorn(x, fromRidge + len * 0.7, loss))) continue;
       geo.setAttribute('uv', new THREE.Float32BufferAttribute([u, len, u + 0.02, 0, u + 0.1, len, u + 0.02, 0, u + 0.08, 0, u + 0.1, len], 2));
       geo.computeVertexNormals();
-      timber.add('fibre', geo.applyMatrix4(place), rng() < 0.2 ? colors[1] : colors[0], 0.2);
+      timber.add('fibre', geo.applyMatrix4(place), color, 0.2);
     }
   }
 }

@@ -84,6 +84,7 @@ export class Content {
     }
     for (const b of this.buildables.all()) {
       b.cost.forEach((s) => checkStack(`buildable ${b.id} cost`, s));
+      b.repair?.forEach((s) => checkStack(`buildable ${b.id} repair`, s));
       b.relight?.forEach((s) => checkStack(`buildable ${b.id} relight`, s));
       if (b.rainwater && !(b.rainwater.capacity >= 1 && b.rainwater.perHour > 0)) errors.push(`buildable ${b.id}: rainwater must hold at least one drink and fill up`);
       checkMilestone(`buildable ${b.id}`, b.requires);
