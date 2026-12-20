@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { drawAsOverlay } from '../../core/layers';
+import { drawAsOverlay, showInReflection } from '../../core/layers';
 import type { BuildableDef } from '../../content/types';
 import type { GameContext, GameModule } from '../../core/Module';
 import {
@@ -223,7 +223,7 @@ export class BuildingModule implements GameModule, BuildingService {
   private buildObject(record: PieceRecord): PieceBuild {
     const def = this.ctx.content.buildables.get(record.def);
     const build = buildPiece(def.model, { ...record, params: { ...record.params, worn: wornStage(record) } }, this.pieceCfg);
-    this.ctx.scene.add(build.object);
+    this.ctx.scene.add(showInReflection(build.object));
     return build;
   }
 

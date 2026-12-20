@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { REFLECTION_LAYER } from '../core/layers';
 
 export interface LightSource {
   position: THREE.Vector3;
@@ -20,6 +21,7 @@ export class LightPool {
     for (let i = 0; i < size; i++) {
       const l = new THREE.PointLight(0xffaa55, 0, 12, 1.6);
       l.castShadow = false;
+      l.layers.enable(REFLECTION_LAYER);
       scene.add(l);
       this.lights.push(l);
     }

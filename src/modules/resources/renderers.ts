@@ -86,6 +86,8 @@ const instanced: NodeRendererFactory = (def, nodes, ctx) => {
       // Detailed assets: small chunks so only nearby ones use the heavy LOD,
       // and shadows always come from the lightest LOD.
       chunkSize: detailed ? 32 : 64,
+      // Trees and rocks, not the small things.
+      reflect: !!def.castShadow,
       shadowLod: detailed ? model.lods.length - 1 : undefined,
       name: keys.length > 1 ? `nodes:${def.id}:${key}` : `nodes:${def.id}`,
     });

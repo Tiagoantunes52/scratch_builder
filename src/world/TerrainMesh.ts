@@ -391,8 +391,8 @@ export function buildTerrainMesh(
               + caustics(mat2(0.8, -0.6, 0.6, 0.8) * vTerrainWorld.xz * 0.83, uTime * 0.45);
             diffuseColor.rgb *= 1.0 + (c * 0.75 - 0.1) * fade * uDaylight;
           }
-          // Water swallows red light first: down to the bottom and back up.
-          diffuseColor.rgb *= exp(-vec3(0.62, 0.11, 0.085) * depthW);
+          // Seen from above, the water colours the seabed itself (Water.ts); from below, do it here.
+          if (cameraPosition.y < uWaterLevel) diffuseColor.rgb *= exp(-vec3(0.62, 0.11, 0.085) * depthW);
         }`,
       )
       .replace(

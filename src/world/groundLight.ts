@@ -38,6 +38,9 @@ const uniforms = {
   uShadeMap: { value: byteTexture(SHADE_TEXELS) },
 };
 
+/** Whether solid things write their sunlit share into alpha (RenderPipeline turns it off for the reflection, where alpha means coverage). */
+export const directShare = { value: true };
+
 /** 0..1: how soaked everything is. Set by the weather. */
 export const wetness = { value: 0 };
 
@@ -170,7 +173,7 @@ function swap(source: string, find: string, replacement: string): string {
  * foot: a tree's own crown isn't in its shade.
  */
 export function applyGroundLight(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }, onGround = false): void {
-  Object.assign(shader.uniforms, uniforms, { uWet: wetness });
+  Object.assign(shader.uniforms, uniforms, { uWet: wetness, uDirectShare: directShare });
   const rise = onGround
     ? 'float groundRise = 0.0;'
     : `vec4 groundRoot = vec4(0.0, 0.0, 0.0, 1.0);
@@ -194,7 +197,7 @@ export function applyGroundLight(shader: { uniforms: Record<string, THREE.IUnifo
     #endif`,
   );
   const sun = 'getSunLightInfo( sunLight, directLight );';
-  shader.fragmentShader = swap(shader.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vGroundLight;\nuniform float uWet;');
+  shader.fragmentShader = swap(shader.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vGroundLight;\nuniform float uWet;\nuniform bool uDirectShare;');
   // Wet things are darker and shinier, but not under a roof or a dense tree.
   const material = shader.fragmentShader.includes('#include <lights_physical_fragment>') ? '#include <lights_physical_fragment>' : '#include <lights_lambert_fragment>';
   shader.fragmentShader = swap(
@@ -235,7 +238,7 @@ const DIRECT_SHARE = /* glsl */ `
     const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
     float direct = dot(reflectedLight.directDiffuse + reflectedLight.directSpecular + totalEmissiveRadiance, lum);
     float ambient = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, lum);
-    gl_FragColor.a = direct / max(direct + ambient, 1e-5);
+    gl_FragColor.a = uDirectShare ? direct / max(direct + ambient, 1e-5) : 1.0;
   }
   #endif
 `;
