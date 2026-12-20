@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { receiveGroundLight } from '../../world/groundLight';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CharacterAssets } from '../../assets/AssetLibrary';
 import type { PlayerAnim } from '../../services';
@@ -176,7 +177,7 @@ export class CharacterRig {
         mesh.receiveShadow = true;
         // Skinned bounds are the rest pose; lying down or reaching would get culled.
         mesh.frustumCulled = false;
-        mesh.material = (mesh.material as THREE.Material).clone();
+        mesh.material = receiveGroundLight((mesh.material as THREE.Material).clone());
         this.materials.push(mesh.material);
       }
     });
@@ -199,7 +200,7 @@ export class CharacterRig {
           const mesh = o as THREE.Mesh;
           mesh.castShadow = true;
           mesh.frustumCulled = false;
-          mesh.material = (mesh.material as THREE.Material).clone();
+          mesh.material = receiveGroundLight((mesh.material as THREE.Material).clone());
           mesh.material.name = 'hair';
           this.materials.push(mesh.material);
         }

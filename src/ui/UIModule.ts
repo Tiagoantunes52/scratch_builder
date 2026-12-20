@@ -17,6 +17,7 @@ import { CharacterPanel } from './CharacterPanel';
 import { h, icon, sleep } from './dom';
 import { effectText, InventoryPanel } from './InventoryPanel';
 import { CreditsPanel } from './CreditsPanel';
+import { FpsCounter } from './FpsCounter';
 import { PauseMenu } from './PauseMenu';
 
 interface Bar {
@@ -57,6 +58,8 @@ export class UIModule implements GameModule, UIService {
   private building!: BuildingService;
   private progression!: ProgressionService;
 
+  private readonly fps = new FpsCounter();
+
   init(ctx: GameContext): void {
     this.ctx = ctx;
     this.root = h('div', { class: 'hud' });
@@ -88,7 +91,7 @@ export class UIModule implements GameModule, UIService {
 
     this.root.append(
       h('div', { class: 'hud-top-left' }, this.objective),
-      h('div', { class: 'hud-top-right' }, h('div', { class: 'clock' }, this.clockEl, h('div', { class: 'tide' }, this.tideEl, h('div', { class: 'tide-bar' }, this.tideFill)))),
+      h('div', { class: 'hud-top-right' }, h('div', { class: 'clock' }, this.clockEl, h('div', { class: 'tide' }, this.tideEl, h('div', { class: 'tide-bar' }, this.tideFill))), this.fps.element),
       h(
         'div',
         { class: 'hud-bottom-left' },
@@ -131,7 +134,7 @@ export class UIModule implements GameModule, UIService {
     const close = () => this.openPanel(null);
     this.registerPanel(new InventoryPanel(ctx.content, this.inventory, crafting, this.progression, close));
     this.registerPanel(new BuildPanel(ctx.content, this.inventory, this.building, this.progression, close));
-    this.registerPanel(new PauseMenu(game, ctx.graphics, close, () => this.openPanel('credits'), () => this.openPanel('character')));
+    this.registerPanel(new PauseMenu(game, ctx.graphics, this.fps, ctx.services.get(Tokens.audio), close, () => this.openPanel('credits'), () => this.openPanel('character')));
     this.registerPanel(new CharacterPanel(game, ctx.services.get(Tokens.player), () => this.openPanel('pause')));
     const credits = ctx.services.tryGet(Tokens.assets)?.credits() ?? [];
     this.registerPanel(new CreditsPanel(game, credits, () => this.openPanel('pause')));
@@ -226,6 +229,7 @@ export class UIModule implements GameModule, UIService {
   // ------------------------------------------------------------ per frame
 
   update(dt: number): void {
+    this.fps.frame();
     const { input, state } = this.ctx;
 
     if (input.wasPressed('cancel')) {

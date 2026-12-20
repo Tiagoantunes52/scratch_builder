@@ -30,6 +30,15 @@ export interface AssetManifest {
   character?: CharacterManifest;
 }
 
+/** Shape of public/assets/media/media.json, written by scripts/build-media.mjs. */
+export interface MediaManifest {
+  /** Several urls are variations of one sound; `loop` is the part to repeat, in seconds. */
+  sounds: Record<string, { urls: string[]; loop?: { start: number; end: number } }>;
+  /** Equirectangular map of the night sky, stored as square roots. */
+  stars: string | null;
+  credits: AssetCredit[];
+}
+
 export interface CharacterManifest {
   /** Skinned bodies by body type; pelvisHeight is the pelvis bone's rest height. */
   bodies: Record<string, { url: string; pelvisHeight: number }>;
@@ -96,6 +105,8 @@ function toFloat32(src: THREE.BufferGeometry): THREE.BufferGeometry {
  */
 export class AssetLibrary {
   manifest: AssetManifest = { models: {}, textures: {} };
+  /** Sounds and the star map. Loaded by whoever uses them, after the game has started. */
+  media: MediaManifest | null = null;
   private gltfs = new Map<string, GLTF>();
   private textures = new Map<string, THREE.Texture>();
   private materialCache = new Map<string, THREE.Material>();
@@ -113,6 +124,13 @@ export class AssetLibrary {
     } catch (err) {
       console.info('[assets] no asset manifest found, using placeholder art', err);
       return;
+    }
+
+    try {
+      const res = await fetch(this.url('media/media.json'), { cache: 'no-cache' });
+      if (res.ok) this.media = (await res.json()) as MediaManifest;
+    } catch (err) {
+      console.info('[assets] no sounds or star map found', err);
     }
 
     const gltfLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -190,9 +208,14 @@ export class AssetLibrary {
     }
   }
 
+  /** Full address of a file listed in a manifest. */
+  url(path: string): string {
+    return this.baseUrl + path;
+  }
+
   /** Credits for the art in use (empty when running on placeholder art). */
   credits(): AssetCredit[] {
-    return this.manifest.credits ?? [];
+    return [...(this.manifest.credits ?? []), ...(this.media?.credits ?? [])];
   }
 
   texture(key: string): THREE.Texture | undefined {

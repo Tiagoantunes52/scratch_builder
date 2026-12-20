@@ -35,7 +35,7 @@ export class CreditsPanel implements UIPanel {
       h(
         'div',
         { class: 'panel-body' },
-        h('h3', null, 'Art'),
+        h('h3', null, 'Art and sound'),
         art,
         h('h3', null, 'Built with'),
         h(

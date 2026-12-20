@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:shaders": "node scripts/check-shaders.mjs",
-    "assets": "node scripts/build-assets.mjs"
+    "assets": "node scripts/build-assets.mjs",
+    "media": "node scripts/build-media.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

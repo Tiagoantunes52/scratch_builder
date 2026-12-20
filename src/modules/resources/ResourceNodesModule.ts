@@ -119,6 +119,9 @@ export class ResourceNodesModule implements GameModule {
     return out;
   }
 
+  /** Undo functions for the shade each standing tree or rock casts. */
+  private readonly shade = new Map<number, () => void>();
+
   private cellKey(x: number, z: number) {
     return `${Math.floor(x / GRID)},${Math.floor(z / GRID)}`;
   }
@@ -126,6 +129,9 @@ export class ResourceNodesModule implements GameModule {
   private addCollider(n: NodeInstance) {
     const c = n.def.collider;
     if (!c || n.colliderId !== null) return;
+    // Trees shade the ground under their crown, rocks just around their foot.
+    const tree = c.height > 3;
+    this.shade.set(n.id, this.world.addShade(n.x, n.z, (tree ? 3.4 : c.radius * 2) * n.scale, tree ? 0.42 : 0.5));
     n.colliderId = this.world.physics.add(
       { kind: 'circle', x: n.x, z: n.z, r: c.radius * n.scale, yMin: n.y - 0.5, yMax: n.y + c.height * n.scale },
       `node:${n.id}`,
@@ -135,6 +141,8 @@ export class ResourceNodesModule implements GameModule {
   private removeCollider(n: NodeInstance) {
     if (n.colliderId === null) return;
     this.world.physics.remove(n.colliderId);
+    this.shade.get(n.id)?.();
+    this.shade.delete(n.id);
     n.colliderId = null;
   }
 

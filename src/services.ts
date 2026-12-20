@@ -46,6 +46,10 @@ export interface WorldService {
   waterDepthAt(x: number, z: number): number;
   /** Keep grass and small plants off a circle (under a building). Returns a function that undoes it. */
   clearGround(x: number, z: number, radius: number): () => void;
+  /** Dim the ambient light on the ground (under a tree or floor). Returns a function that undoes it. */
+  addShade(x: number, z: number, radius: number, strength: number): () => void;
+  /** 0..1: how much of the sun (or moon) the clouds let through at a point. */
+  sunThroughClouds(x: number, z: number): number;
 }
 
 /**
@@ -148,6 +152,8 @@ export interface CraftingService {
 export interface BuildingService {
   /** Stations (e.g. "campfire") within `radius` of a point. */
   stationsNear(pos: THREE.Vector3, radius: number): Set<string>;
+  /** Metres to the nearest station of a kind; Infinity when there is none. */
+  distanceToStation(station: string, pos: THREE.Vector3): number;
   readonly selected: string | null;
   /** Enter build mode with a piece, or leave it with null. */
   select(buildableId: string | null): void;
@@ -164,6 +170,12 @@ export interface ProgressionService {
   completedCount(): number;
   /** Count a named action (e.g. "spring:drink") for milestone checks. */
   recordAction(key: string): void;
+}
+
+export interface AudioService {
+  /** 0..1 */
+  readonly volume: number;
+  setVolume(volume: number): void;
 }
 
 export interface UIPanel {
@@ -198,6 +210,7 @@ export const Tokens = {
   building: token<BuildingService>('building'),
   progression: token<ProgressionService>('progression'),
   ui: token<UIService>('ui'),
+  audio: token<AudioService>('audio'),
 };
 
 export type { NeedEffects };

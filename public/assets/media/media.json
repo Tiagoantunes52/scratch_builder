@@ -1,0 +1,185 @@
+{
+ "sounds": {
+  "wave": {
+   "urls": [
+    "media/wave_1.mp3",
+    "media/wave_2.mp3",
+    "media/wave_3.mp3",
+    "media/wave_4.mp3"
+   ]
+  },
+  "crickets": {
+   "urls": [
+    "media/crickets.mp3"
+   ],
+   "loop": {
+    "start": 0.12,
+    "end": 10.97206349206349
+   }
+  },
+  "birds": {
+   "urls": [
+    "media/birds.mp3"
+   ],
+   "loop": {
+    "start": 0.12,
+    "end": 30.20825396825397
+   }
+  },
+  "wind": {
+   "urls": [
+    "media/wind.mp3"
+   ],
+   "loop": {
+    "start": 0.12,
+    "end": 40.12
+   }
+  },
+  "fire": {
+   "urls": [
+    "media/fire.mp3"
+   ],
+   "loop": {
+    "start": 0.12,
+    "end": 3.1103854875283448
+   }
+  },
+  "gull": {
+   "urls": [
+    "media/gull_1.mp3",
+    "media/gull_2.mp3",
+    "media/gull_3.mp3",
+    "media/gull_4.mp3"
+   ]
+  },
+  "splash": {
+   "urls": [
+    "media/splash_1.mp3",
+    "media/splash_2.mp3"
+   ]
+  },
+  "stepSand": {
+   "urls": [
+    "media/stepSand_1.mp3",
+    "media/stepSand_2.mp3",
+    "media/stepSand_3.mp3",
+    "media/stepSand_4.mp3",
+    "media/stepSand_5.mp3",
+    "media/stepSand_6.mp3"
+   ]
+  },
+  "stepStone": {
+   "urls": [
+    "media/stepStone_1.mp3",
+    "media/stepStone_2.mp3",
+    "media/stepStone_3.mp3",
+    "media/stepStone_4.mp3",
+    "media/stepStone_5.mp3",
+    "media/stepStone_6.mp3"
+   ]
+  },
+  "stepWood": {
+   "urls": [
+    "media/stepWood_1.mp3",
+    "media/stepWood_2.mp3",
+    "media/stepWood_3.mp3"
+   ]
+  },
+  "treeFall": {
+   "urls": [
+    "media/treeFall.mp3"
+   ]
+  }
+ },
+ "stars": "media/stars.webp",
+ "credits": [
+  {
+   "title": "Beach Ocean Waves",
+   "author": "jasinski",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/beach-ocean-waves",
+   "licence": "CC0",
+   "usedFor": "Surf"
+  },
+  {
+   "title": "Crickets Ambient Noise",
+   "author": "Wolfgang_",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/crickets-ambient-noise-loopable",
+   "licence": "CC0",
+   "usedFor": "Crickets at night"
+  },
+  {
+   "title": "Ambient Bird Sounds",
+   "author": "isaiah658",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/ambient-bird-sounds",
+   "licence": "CC0",
+   "usedFor": "Birdsong by day"
+  },
+  {
+   "title": "Windy Ambient Noise",
+   "author": "Some Weirdo",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/windy-ambient-noise",
+   "licence": "CC0",
+   "usedFor": "Wind"
+  },
+  {
+   "title": "Fire Crackling",
+   "author": "AntumDeluge",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/fire-crackling",
+   "licence": "CC0",
+   "usedFor": "Campfire"
+  },
+  {
+   "title": "Solo Seagull Sound Effects",
+   "author": "Rango Mango",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/solo-seagull-sound-effects",
+   "licence": "CC0",
+   "usedFor": "Seagulls"
+  },
+  {
+   "title": "Water Splash and Sand Footsteps",
+   "author": "Peludo",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/water-splash-and-sand-footsteps",
+   "licence": "CC0",
+   "usedFor": "Wading and swimming"
+  },
+  {
+   "title": "Fantozzi's Footsteps",
+   "author": "Fantozzi",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/fantozzis-footsteps-grasssand-stone",
+   "licence": "CC0",
+   "usedFor": "Footsteps on sand, grass and rock"
+  },
+  {
+   "title": "Different Steps",
+   "author": "TinyWorlds",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/node/5701",
+   "licence": "CC0",
+   "usedFor": "Footsteps on wood"
+  },
+  {
+   "title": "Tree Chop Fall Thud",
+   "author": "kheetor",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/tree-chop-fall-thud",
+   "licence": "CC0",
+   "usedFor": "Felling a tree"
+  },
+  {
+   "title": "Deep Star Maps 2020",
+   "author": "NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC",
+   "source": "NASA SVS",
+   "url": "https://svs.gsfc.nasa.gov/4851",
+   "licence": "NASA media guidelines",
+   "usedFor": "The stars"
+  }
+ ]
+}

@@ -20,10 +20,10 @@ const NIGHT: Omit<SkyKey, 'h'> = {
   zenith: '#040915',
   horizon: '#122038',
   sun: '#a9bbff',
-  sunI: 0.5,
+  sunI: 0.95,
   hemiSky: '#3a5290',
   hemiGround: '#1a2030',
-  hemiI: 0.62,
+  hemiI: 0.75,
   tint: '#2d3a5c',
 };
 const DAY: Omit<SkyKey, 'h'> = {
@@ -46,11 +46,13 @@ const KEYS: SkyKey[] = [
   { h: 9, ...DAY },
   { h: 16.5, ...DAY },
   { h: 18.2, zenith: '#2c5694', horizon: '#ff9b5e', sun: '#ff8d4f', sunI: 1.5, hemiSky: '#c49cac', hemiGround: '#5b4a40', hemiI: 0.65, tint: '#d9b4a4' },
-  { h: 19.4, zenith: '#0f1733', horizon: '#40335c', sun: '#a9bbff', sunI: 0.3, hemiSky: '#46507e', hemiGround: '#1e1f2a', hemiI: 0.45, tint: '#3c4466' },
+  { h: 19.4, zenith: '#0f1733', horizon: '#40335c', sun: '#a9bbff', sunI: 0.6, hemiSky: '#46507e', hemiGround: '#1e1f2a', hemiI: 0.45, tint: '#3c4466' },
   { h: 24, ...NIGHT },
 ];
 
 const WHITE = new THREE.Color(1, 1, 1);
+const UP = new THREE.Vector3(0, 1, 0);
+const CELESTIAL_POLE = new THREE.Vector3(0, 0.26, -1).normalize();
 const SUNRISE = 5.4;
 const SUNSET = 18.8;
 
@@ -64,16 +66,32 @@ const skyVertex = /* glsl */ `
 `;
 const skyFragment = /* glsl */ `
   uniform float uTime;
+  uniform sampler2D uStarMap;
+  uniform mat3 uStarTurn;
   varying vec3 vDir;
   ${SKY_GLSL}
+  vec3 stars(vec3 d) {
+    float up = smoothstep(0.0, 0.3, d.y);
+    if (up * uNight <= 0.0) return vec3(0.0);
+    vec3 e = uStarTurn * d;
+    vec3 c = texture2D(uStarMap, vec2(atan(e.z, e.x) / 6.2831853 + 0.5, asin(clamp(e.y, -1.0, 1.0)) / 3.14159265 + 0.5)).rgb;
+    // The map holds square roots. Thicker air dims the stars near the horizon.
+    return c * c * 2.2 * up * smoothstep(0.5, 1.0, uNight);
+  }
   void main() {
     vec3 d = normalize(vDir);
     vec3 col = skyGradient(d);
     col = mix(col, uHorizon * 0.55, smoothstep(0.0, -0.25, d.y));
+    col += stars(d);
     float s = max(dot(d, uSunDir), 0.0);
     col += uSunColor * smoothstep(0.9993, 0.9997, s) * 12.0 * step(0.0, uSunDir.y + 0.03);
     float m = max(dot(d, uMoonDir), 0.0);
-    col += vec3(0.85, 0.9, 1.0) * smoothstep(0.99935, 0.9997, m) * uNight * 1.5;
+    // The moon, with its darker seas.
+    float disc = smoothstep(0.99955, 0.99965, m);
+    if (disc > 0.0) {
+      float seas = cloudNoise((d.xz - uMoonDir.xz) * 60.0 + 3.0, 3);
+      col = mix(col, vec3(1.9, 1.95, 2.0) * (0.45 + 0.65 * smoothstep(0.3, 0.62, seas)), disc * uNight);
+    }
     col += vec3(0.4, 0.5, 0.8) * pow(m, 40.0) * 0.15 * uNight;
     col = addClouds(col, d, 5);
     gl_FragColor = vec4(col, 1.0);
@@ -103,7 +121,7 @@ export class DayNightRig {
   /** Image-based lighting from an HDR photo, when one is loaded. */
   private env: { azimuth: number; scene: THREE.Scene } | null = null;
 
-  private stars: THREE.Points;
+  private readonly stars = { uStarMap: { value: null as THREE.Texture | null }, uStarTurn: { value: new THREE.Matrix3() } };
   private key = { a: new THREE.Color(), b: new THREE.Color() };
 
   constructor(scene: THREE.Scene) {
@@ -113,31 +131,13 @@ export class DayNightRig {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: skyUniforms,
+      uniforms: { ...skyUniforms, ...this.stars },
     });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 16), skyMat);
     dome.renderOrder = -10;
     dome.frustumCulled = false;
     this.group.add(dome);
 
-    const starCount = 1600;
-    const pos = new Float32Array(starCount * 3);
-    let seed = 1;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < starCount; i++) {
-      const y = rnd() * 0.95 + 0.05;
-      const a = rnd() * Math.PI * 2;
-      const r = Math.sqrt(1 - y * y);
-      pos.set([Math.cos(a) * r * 1100, y * 1100, Math.sin(a) * r * 1100], i * 3);
-    }
-    const starGeo = new THREE.BufferGeometry();
-    starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.stars = new THREE.Points(
-      starGeo,
-      new THREE.PointsMaterial({ color: 0xffffff, size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false }),
-    );
-    this.stars.frustumCulled = false;
-    this.group.add(this.stars);
     scene.add(this.group);
 
     this.sun.castShadow = true;
@@ -157,6 +157,21 @@ export class DayNightRig {
   useEnvironment(scene: THREE.Scene, envMap: THREE.Texture, sunAzimuth: number): void {
     scene.environment = envMap;
     this.env = { azimuth: sunAzimuth, scene };
+  }
+
+  /** Show the real night sky; without a map there are no stars. */
+  useStars(map: THREE.Texture): void {
+    map.minFilter = map.magFilter = THREE.LinearFilter;
+    map.generateMipmaps = false;
+    map.wrapS = THREE.RepeatWrapping;
+    this.stars.uStarMap.value = map;
+  }
+
+  /** The stars turn about the celestial pole, which stands low in the north (-z) over a tropical island. */
+  private turnStars(hours: number): void {
+    const toPole = new THREE.Quaternion().setFromUnitVectors(CELESTIAL_POLE, UP);
+    const spin = new THREE.Quaternion().setFromAxisAngle(UP, (hours / 24) * Math.PI * 2);
+    this.stars.uStarTurn.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(spin.multiply(toPole)));
   }
 
   private sample(hours: number) {
@@ -207,7 +222,7 @@ export class DayNightRig {
     // Clouds: white by day, the sun's colour at dusk, barely there at night.
     u.uCloudLit.value.copy(this.sunColor).lerp(WHITE, 0.35).multiplyScalar(0.04 + 1.25 * this.daylight);
     u.uCloudShade.value.copy(u.uZenith.value).lerp(u.uHorizon.value, 0.6).multiplyScalar(0.5 + 0.22 * this.daylight);
-    (this.stars.material as THREE.PointsMaterial).opacity = smoothstep(0.5, 1, night) * 0.9;
+    this.turnStars(h);
 
     // One shadow-casting light: the sun by day, the moon by night, fading out
     // around the horizon so the switch is invisible.
