@@ -168,6 +168,14 @@ kbd {
   text-align: right;
   min-width: 190px;
 }
+.fps-counter {
+  width: 80px;
+  height: 48px;
+  margin: 8px 0 0 auto;
+  opacity: 0.85;
+  cursor: pointer;
+  pointer-events: auto;
+}
 .clock-main {
   font-weight: 700;
   font-size: 16px;
@@ -447,6 +455,15 @@ kbd {
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 8px;
+}
+.volume {
+  display: block;
+  margin-bottom: 8px;
+}
+.volume input {
+  width: 100%;
+  max-width: 260px;
+  accent-color: var(--accent);
 }
 .btn.choice.active {
   border-color: var(--accent);

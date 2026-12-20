@@ -1,6 +1,8 @@
 import type { GameModule } from '../core/Module';
 import { UIModule } from '../ui/UIModule';
+import { AudioModule } from './audio/AudioModule';
 import { BenchmarkModule } from './benchmark/BenchmarkModule';
+import { BirdsModule } from './birds/BirdsModule';
 import { BuildingModule } from './building/BuildingModule';
 import { CraftingModule } from './crafting/CraftingModule';
 import { InteractionModule } from './interaction/InteractionModule';
@@ -24,6 +26,7 @@ export function createModules(benchmarkSeconds?: number): GameModule[] {
   return [
     new TimeModule(),
     new WorldModule(),
+    new BirdsModule(),
     new InventoryModule(),
     new NeedsModule(),
     new ProgressionModule(),
@@ -33,6 +36,7 @@ export function createModules(benchmarkSeconds?: number): GameModule[] {
     new InteractionModule(),
     new CraftingModule(),
     new BuildingModule(),
+    new AudioModule(),
     new UIModule(),
   ];
 }

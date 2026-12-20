@@ -43,6 +43,7 @@ interface LivePiece {
   unlight?: () => void;
   /** Lets grass and plants grow back when the piece is removed. */
   unclear?: () => void;
+  unshade?: () => void;
 }
 
 interface BuildingSave {
@@ -136,6 +137,14 @@ export class BuildingModule implements GameModule, BuildingService {
     return out;
   }
 
+  distanceToStation(station: string, pos: THREE.Vector3): number {
+    let nearest = Infinity;
+    for (const { def, record } of this.pieces.values()) {
+      if (def.station === station) nearest = Math.min(nearest, Math.hypot(record.x - pos.x, record.y - pos.y, record.z - pos.z));
+    }
+    return nearest;
+  }
+
   // ---------------------------------------------------------------- pieces
 
   private spawn(record: PieceRecord): LivePiece {
@@ -163,6 +172,9 @@ export class BuildingModule implements GameModule, BuildingService {
         live.unclear = this.world.clearGround(record.x, record.z, def.id === 'lean_to' ? 2 : 0.85);
         break;
     }
+
+    if (def.placement === 'platform') live.unshade = this.world.addShade(record.x, record.z, 1.9, 0.6);
+    else if (def.id === 'lean_to') live.unshade = this.world.addShade(record.x, record.z, 2.2, 0.55);
 
     if (build.fire) {
       const pos = new THREE.Vector3(record.x, record.y + 0.6, record.z);
@@ -206,6 +218,7 @@ export class BuildingModule implements GameModule, BuildingService {
     live.colliders.forEach((id) => this.world.physics.remove(id));
     live.unlight?.();
     live.unclear?.();
+    live.unshade?.();
     this.grid.removePiece(uid);
     this.pieces.delete(uid);
     const frac = this.ctx.config.building.refundFraction;

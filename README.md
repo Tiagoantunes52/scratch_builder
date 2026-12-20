@@ -26,6 +26,7 @@ Other scripts:
 | `npm run build`     | Typecheck + production build into `dist/`      |
 | `npm run preview`   | Serve the production build                     |
 | `npm run assets`    | Rebuild web-ready art from `assets-src/` (see Asset pipeline) |
+| `npm run media`     | Rebuild the sounds and star map (see Sound) |
 
 Useful URL options while developing:
 
@@ -48,7 +49,7 @@ In the browser console, `__game` is the running game and `__tokens` the service 
 | I or Tab       | Bag & crafting                          |
 | B              | Build menu                              |
 | R / X          | Rotate / remove a piece while building  |
-| Esc            | Cancel, or open the pause menu (graphics, character, credits) |
+| Esc            | Cancel, or open the pause menu (graphics, FPS counter, volume, character, credits) |
 
 ## What's in the base game
 
@@ -220,11 +221,21 @@ The player is a skinned Quaternius body. It all shares one skeleton, so any body
 - **Leaves** (`world/materials.ts`): sunlight shines through them, in the sun's colour and respecting shadows. Asset materials count as leaves by name (`LEAF_MATERIALS` in `AssetLibrary.ts`).
 - **Grass** (`world/GrassField.ts`): two patches follow the camera, a fine one and a coarse one. The vertex shader places every blade using the terrain's height and cover, and takes its colour from the ground. It's only visual, and never saved.
 - **Quality** (`core/graphics.ts`): low, medium or high, chosen in the pause menu and applied at once. It's stored per device, not in the save. On low and medium, `core/ResolutionGovernor.ts` also lowers the resolution while the game runs slowly, and raises it again when it can.
+- **Ground light** (`world/groundLight.ts`): shadows of the drifting clouds, and dimmer ambient light under trees and buildings (`world.addShade`). Both are small textures read per vertex. A new lit material needs `applyGroundLight` (or `receiveGroundLight`) to match its surroundings.
+- **Night sky**: NASA's star map, turning with the hours.
 - **Cleared ground**: `world.clearGround(x, z, radius)` keeps grass and small plants off a spot, e.g. under a campfire, until you call the function it returns.
 
 three.js's ready-made ambient occlusion (`GTAOPass`) ignores cut-out leaves and turns tree crowns black, so it isn't used.
 
 **Benchmark:** `?seed=1234&perf` waits for the GPU on every frame, so "Render + GPU" is the real cost of a frame even when the display caps the frame rate. The result also lands in `__benchmark` in the console. Only compare runs with the same GPU, resolution and quality.
+
+**Two GPUs?** Browsers often pick the integrated one; the benchmark shows which. On Linux with an NVIDIA card, close Firefox completely and start it with `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia firefox`.
+
+### Sound
+
+`modules/audio` plays recordings: surf, wind, birds, crickets, campfires, gulls and footsteps. `mix.ts` decides how loud each one is from the place and the time of day; change the balance there. Surf is made of single waves overlapping at random, so it never sounds looped. Browsers stay silent until the player first clicks or presses a key.
+
+The files in `public/assets/media/` come from `npm run media` (`scripts/build-media.mjs`, needs ffmpeg), which trims, levels and loops the downloads listed there. All sounds are CC0. To add one: save it in `assets-src/media/`, add its source and an entry in `SOUNDS`, run the script, and play it with `this.play('name', gain)`.
 
 ### Water and waves
 
@@ -283,6 +294,5 @@ Add it to `createModules()`. Nothing else needs to change. A puzzle can pause th
 - Floating items and a raft, using `surfaceAt` for buoyancy
 - Farming (coconut sprouts, taro), clay and a kiln, more tool tiers
 - Raft or canoe to reach the neighbouring islets at low tide
-- Sound: surf, wind, birds, fire crackle
 - More art: a straw hat and other clothes for the character; compressed KTX2 textures for faster loading
 - Touch controls for phones

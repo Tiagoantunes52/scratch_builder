@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { smoothstep } from '../core/math';
 import { BIOMES, type HeightField } from './HeightField';
+import { applyGroundLight } from './groundLight';
 import { sharedUniforms } from './materials';
 
 export interface TerrainUniforms {
@@ -231,6 +232,7 @@ export function buildTerrainMesh(
     layerUniforms('Bank', t.bank);
     layerUniforms('Rock', t.rock);
     shader.defines = { ...shader.defines, ...defines };
+    applyGroundLight(shader, true);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTerrainWorld;\nvarying vec3 vTerrainNormalW;\nattribute vec4 aLayers;\nvarying vec4 vLayers;\nattribute float aBank;\nvarying float vBank;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvTerrainNormalW = normalize(mat3(modelMatrix) * objectNormal);\nvLayers = aLayers;\nvBank = aBank;')

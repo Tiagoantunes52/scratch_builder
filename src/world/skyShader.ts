@@ -15,6 +15,8 @@ export const skyUniforms = {
   /** Cloud colour where the sun hits, and in the shade. */
   uCloudLit: { value: new THREE.Color() },
   uCloudShade: { value: new THREE.Color() },
+  /** 0..1: how much of the sun gets past the clouds at the camera. */
+  uSunClear: { value: 1 },
   uTime: sharedUniforms.uTime,
 };
 

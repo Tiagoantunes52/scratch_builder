@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { receiveGroundLight } from '../../world/groundLight';
 import { merge, paint, place } from '../../world/models/util';
 
 /** Tools the character holds while working. */
@@ -9,7 +10,7 @@ const STONE = '#6f6a63';
 const FLINT = '#4d4b4f';
 const LASHING = '#b59b6a';
 
-const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+const material = receiveGroundLight(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
 
 function cylinder(r: number, from: number, to: number, color: string, sides = 7): THREE.BufferGeometry {
   return paint(place(new THREE.CylinderGeometry(r, r, to - from, sides), [0, (from + to) / 2, 0]), color, 0.05);

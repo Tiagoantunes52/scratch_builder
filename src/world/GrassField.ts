@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRng } from '../core/rng';
 import type { HeightField } from './HeightField';
+import { applyGroundLight } from './groundLight';
 import { sharedUniforms } from './materials';
 
 /** One square of grass that travels with the camera. */
@@ -215,6 +216,7 @@ export class GrassField {
           // Both sides of a blade are lit alike.
           .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
           .replace('#include <lights_lambert_pars_fragment>', FRAGMENT_LIGHT);
+        applyGroundLight(shader, true);
       };
       material.customProgramCacheKey = () => 'grass';
       const mesh = new THREE.Mesh(geometry, material);

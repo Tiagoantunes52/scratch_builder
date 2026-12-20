@@ -1,7 +1,8 @@
 import type { GameControls } from '../core/Game';
 import { QUALITY_LEVELS, type GraphicsSettings } from '../core/graphics';
-import type { UIPanel } from '../services';
+import type { AudioService, UIPanel } from '../services';
 import { h } from './dom';
+import type { FpsCounter } from './FpsCounter';
 
 export const CONTROLS: Array<[string, string]> = [
   ['W A S D', 'Move'],
@@ -32,6 +33,8 @@ export class PauseMenu implements UIPanel {
   constructor(
     private game: GameControls,
     private graphics: GraphicsSettings,
+    private fps: FpsCounter,
+    audio: AudioService,
     private requestClose: () => void,
     openCredits: () => void,
     openCharacter: () => void,
@@ -81,6 +84,18 @@ export class PauseMenu implements UIPanel {
         ),
         h('h3', null, 'Graphics'),
         this.qualityButtons,
+        h(
+          'label',
+          { class: 'volume' },
+          h('h3', null, 'Volume'),
+          h('input', {
+            type: 'range',
+            min: 0,
+            max: 100,
+            value: Math.round(audio.volume * 100),
+            oninput: (e: Event) => audio.setVolume(Number((e.target as HTMLInputElement).value) / 100),
+          }),
+        ),
         h('h3', null, 'Controls'),
         controlsTable(),
         h('p', { class: 'muted small' }, 'The game saves automatically every minute and when you sleep.'),
@@ -105,6 +120,18 @@ export class PauseMenu implements UIPanel {
           level[0].toUpperCase() + level.slice(1),
         );
       }),
+      h(
+        'button',
+        {
+          class: `btn choice${this.fps.visible ? ' active' : ''}`,
+          'aria-pressed': String(this.fps.visible),
+          onclick: () => {
+            this.fps.setVisible(!this.fps.visible);
+            this.renderQuality();
+          },
+        },
+        'Show FPS',
+      ),
     );
   }
 

@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import type { GameContext, GameModule } from '../../core/Module';
 import { Tokens, type PlayerService, type TimeService, type WorldService } from '../../services';
 import { GrassField, type ClearedSpot } from '../../world/GrassField';
+import { CloudShadows, cloudCoverAt, ShadeMap } from '../../world/groundLight';
 import type { HeightField } from '../../world/HeightField';
 import { InstancedLayer, modelDetail } from '../../world/InstancedLayer';
 import { generateIsland, type DecorKind, type DecorPlacement, type IslandData } from '../../world/IslandGenerator';
 import { LightPool } from '../../world/LightPool';
 import { sharedUniforms } from '../../world/materials';
+import { skyUniforms } from '../../world/skyShader';
 import { getModel, hasModel } from '../../world/models/registry';
 import { PhysicsWorld } from '../../world/Physics';
 import { DayNightRig } from '../../world/Sky';
@@ -45,6 +47,8 @@ export class WorldModule implements GameModule, WorldService {
   private coastRocks: InstancedLayer | null = null;
   private elapsed = 0;
   private grass!: GrassField;
+  private readonly clouds = new CloudShadows();
+  private readonly shade = new ShadeMap();
   private stopQuality?: () => void;
 
   get heightfield(): HeightField {
@@ -100,7 +104,9 @@ export class WorldModule implements GameModule, WorldService {
       modelDetail.scale = q.modelDetail;
     });
     this.lights = new LightPool(scene, 4);
-    const env = ctx.services.tryGet(Tokens.assets)?.environment;
+    const assets = ctx.services.tryGet(Tokens.assets);
+    if (assets?.media?.stars) new THREE.TextureLoader().load(assets.url(assets.media.stars), (map) => this.rig.useStars(map));
+    const env = assets?.environment;
     if (env) {
       const pmrem = new THREE.PMREMGenerator(ctx.renderer);
       this.rig.useEnvironment(scene, pmrem.fromEquirectangular(env.texture).texture, env.sunAzimuth);
@@ -237,6 +243,14 @@ export class WorldModule implements GameModule, WorldService {
     };
   }
 
+  addShade(x: number, z: number, radius: number, strength: number): () => void {
+    return this.shade.add(x, z, radius, strength);
+  }
+
+  sunThroughClouds(x: number, z: number): number {
+    return 1 - cloudCoverAt(x, z, this.elapsed, this.rig.lightDir);
+  }
+
   /** Show or hide the small plants in and around a spot that was cleared or released. */
   private updatePlants(changed: ClearedSpot) {
     const inside = (s: ClearedSpot, d: DecorPlacement) => Math.hypot(d.x - s.x, d.z - s.z) < s.radius + 0.3;
@@ -279,6 +293,10 @@ export class WorldModule implements GameModule, WorldService {
     this.grass.update(this.ctx.camera, this.cleared);
     this.rig.update(this.time.hours, this.ctx.camera.position);
     this.terrainUniforms.uDaylight.value = this.rig.daylight;
+    this.clouds.update(this.elapsed, this.rig.lightDir);
+    this.shade.update();
+    const { x, z } = this.ctx.camera.position;
+    skyUniforms.uSunClear.value = this.sunThroughClouds(x, z);
     for (const w of [this.ocean, this.pool]) w.uLightTint.value.copy(this.rig.lightTint);
     this.lights.update(focus);
   }

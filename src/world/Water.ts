@@ -134,6 +134,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uDeep;
   uniform float uFoamAmount;
   uniform float uTurbidity;
+  uniform float uSunClear;
   varying vec3 vWorld;
   varying vec3 vWaveNormal;
   varying float vCrest;
@@ -177,7 +178,9 @@ const fragmentShader = /* glsl */ `
     vec3 reflected = skyGradient(r);
     if (fres > 0.06) reflected = addClouds(reflected, r, 2);
     float glint = max(dot(r, uSunDir), 0.0);
-    vec3 sparkle = uSunColor * (pow(glint, 600.0) * 14.0 + pow(glint, 60.0) * 0.35) * (1.0 - uNight);
+    vec3 sparkle = uSunColor * (pow(glint, 600.0) * 14.0 + pow(glint, 60.0) * 0.35) * (1.0 - uNight) * uSunClear;
+    float moonGlint = max(dot(r, uMoonDir), 0.0);
+    sparkle += vec3(0.5, 0.6, 0.85) * (pow(moonGlint, 350.0) * 2.2 + pow(moonGlint, 36.0) * 0.07) * uNight * uSunClear;
 
     // Light scattered back by the water: more of it the further you look
     // through. The seabed dims and turns blue-green by itself (TerrainMesh).
@@ -201,7 +204,7 @@ const fragmentShader = /* glsl */ `
     // Premultiplied: what this surface adds, and how much of the bottom it hides.
     vec3 col = reflected * fres + sparkle + body * uLightTint * (1.0 - fres) * (1.0 - clear);
     float alpha = 1.0 - (1.0 - fres) * clear;
-    col = mix(col, vec3(0.86, 0.9, 0.9) * uLightTint, foam * 0.9);
+    col = mix(col, vec3(0.86, 0.9, 0.9) * uLightTint * (1.0 - 0.55 * uNight), foam * 0.9);
     alpha = mix(alpha, 1.0, foam * 0.9);
     // Fog on the surface only; whatever shows through has its own.
     #ifdef USE_FOG

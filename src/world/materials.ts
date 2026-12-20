@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyGroundLight } from './groundLight';
 
 /** Shared time uniform for wind, water and fire animation. */
 export const sharedUniforms = {
@@ -114,6 +115,7 @@ export function applyPropShader<T extends THREE.Material>(mat: T, sway: number, 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', PROP_FRAGMENT_HEAD)
       .replace('#include <clipping_planes_fragment>', PROP_FRAGMENT_BODY);
+    applyGroundLight(shader);
     if (leaf) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT)
