@@ -13,9 +13,9 @@ import type { AssetLibrary, ModelBuildOptions } from './AssetLibrary';
  */
 export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOptions> = {
   // Poly Haven "Island Tree 03" (≈2.6 m scan) as the jungle hardwood tree.
-  hardwood: { asset: 'island_tree', scale: 2.2, yOffset: -0.05, lodDistances: [36, Infinity] },
+  hardwood: { asset: 'island_tree', scale: 2.2, yOffset: -0.05, lodDistances: [22, 60, Infinity] },
   // Poly Haven "Tree Small 02" (≈4.5 m), the jungle's second tree (see hardwood_tree in content/nodes.ts).
-  small_tree: { asset: 'small_tree', scale: 1.1, yOffset: -0.03, lodDistances: [36, Infinity] },
+  small_tree: { asset: 'small_tree', scale: 1.1, yOffset: -0.03, lodDistances: [22, 60, Infinity] },
   // "Flora" coconut palm (≈12 m, scaled to ≈8.5 m), mixed with the fan palm (see palm in content/nodes.ts).
   coconut_palm: { asset: 'coconut_palm', scale: 0.72, yOffset: -0.05, lodDistances: [35, Infinity] },
   // "Plant Series – Palm Tree" (a fan palm, ≈8 m).

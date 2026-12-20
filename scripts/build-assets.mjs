@@ -20,6 +20,7 @@ import { dedup, meshopt, prune, textureCompress, weld } from '@gltf-transform/fu
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import { buildCharacter, CHARACTER } from './build-character.mjs';
+import { crownVolume, shadePrim } from './crown-shade.mjs';
 
 const SRC = process.env.ASSETS_SRC ?? 'assets-src';
 const OUT = 'public/assets';
@@ -42,6 +43,10 @@ const OUT = 'public/assets';
  * extract   – take named objects out of a bigger scene: { variant: 'Node name' }.
  *             Each becomes a variant standing at its own origin; the rest of
  *             the scene is dropped.
+ * crown     – a plant: store how much its leaves shade each other (see
+ *             crown-shade.mjs). `leaves` matches the leaf materials, `bend`
+ *             turns their normals towards the light (0..1, more for small
+ *             leaves), `density` scales how dark the inside gets.
  * keepAlpha – keep the source's alpha-tested materials (otherwise only
  *             `foliageMatch` materials are; the rest become opaque).
  *
@@ -73,7 +78,7 @@ const CREDITS = {
     source: 'Flora library',
     licence: 'CC BY',
     usedFor: 'Palm trees',
-    changes: 'Crown and stem merged, simplified into two levels of detail, textures resized and recompressed.',
+    changes: 'Crown and stem merged, simplified into two levels of detail, leaf normals adjusted, textures resized and recompressed.',
   },
   fanPalm: {
     title: 'Plant Series – Palm Tree',
@@ -82,7 +87,7 @@ const CREDITS = {
     url: 'https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098',
     licence: 'CC BY',
     usedFor: 'Palm trees (fan palms)',
-    changes: 'Converted from FBX, trunk simplified and given a different bark texture, textures recompressed.',
+    changes: 'Converted from FBX, trunk simplified and given a different bark texture, leaf normals adjusted, textures recompressed.',
   },
   fanPalmBark: { ...POLY_HAVEN, title: 'Palm Tree Bark', url: 'https://polyhaven.com/a/palm_tree_bark', usedFor: 'Trunks of the fan palms' },
   cordyline: {
@@ -92,7 +97,7 @@ const CREDITS = {
     url: 'https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757',
     licence: 'CC BY',
     usedFor: 'Cabbage trees',
-    changes: 'Converted from FBX, simplified into two levels of detail, textures resized and recompressed.',
+    changes: 'Converted from FBX, simplified into two levels of detail, leaf normals adjusted, textures resized and recompressed.',
   },
   sand: { title: 'Ground092A', source: 'ambientCG', url: 'https://ambientcg.com/view?id=Ground092A', licence: 'CC0', usedFor: 'Beach sand' },
   aerialBeach: { ...POLY_HAVEN, title: 'Aerial Beach 01', url: 'https://polyhaven.com/a/aerial_beach_01', usedFor: 'Wet sand and lagoon floor' },
@@ -110,7 +115,7 @@ const CREDITS = {
     url: 'https://sketchfab.com/3d-models/low-poly-tree-scene-free-89daa5e21f0d4f08a59dba0d566e88bd',
     licence: 'CC BY',
     usedFor: 'Reeds, shrubs and muddy banks around the pond',
-    changes: 'Grass tufts, two trees and the ground texture taken out of the scene; textures resized and recompressed.',
+    changes: 'Grass tufts, two trees and the ground texture taken out of the scene; leaf normals adjusted, textures resized and recompressed.',
   },
 };
 
@@ -142,11 +147,13 @@ const MODELS = [
     credit: CREDITS.islandTree,
     textureSize: 1024,
     foliageMatch: /leaves/i,
+    crown: { leaves: /leaves/i, bend: 0.75 },
     // The scan includes a patch of sand under the roots; the game has its own ground.
     dropGround: { maxY: 0.12, minExtent: 0.8 },
     lods: [
-      { foliage: { keep: 0.16, scale: 1.85 }, ratio: { default: 0.15, branches: 0.004 }, error: 0.02 },
-      { foliage: { keep: 0.012, scale: 4.6 }, ratio: { default: 0.02, branches: 0.0005 }, error: 0.1 },
+      { foliage: { keep: 0.4, scale: 1.3 }, ratio: { default: 0.15, branches: 0.006 }, error: 0.02 },
+      { foliage: { keep: 0.1, scale: 2.2 }, ratio: { default: 0.05, branches: 0.001 }, error: 0.04 },
+      { foliage: { keep: 0.014, scale: 4.6 }, ratio: { default: 0.02, branches: 0.0005 }, error: 0.1 },
     ],
   },
   {
@@ -156,9 +163,11 @@ const MODELS = [
     credit: CREDITS.smallTree,
     textureSize: 1024,
     foliageMatch: /leaves/i,
+    crown: { leaves: /leaves/i, bend: 0.75 },
     lods: [
-      { foliage: { keep: 0.16, scale: 1.85 }, ratio: { default: 0.15, branches: 0.004 }, error: 0.02 },
-      { foliage: { keep: 0.012, scale: 4.6 }, ratio: { default: 0.02, branches: 0.0005 }, error: 0.1 },
+      { foliage: { keep: 0.4, scale: 1.3 }, ratio: { default: 0.15, branches: 0.006 }, error: 0.02 },
+      { foliage: { keep: 0.1, scale: 2.2 }, ratio: { default: 0.05, branches: 0.001 }, error: 0.04 },
+      { foliage: { keep: 0.014, scale: 4.6 }, ratio: { default: 0.02, branches: 0.0005 }, error: 0.1 },
     ],
   },
   {
@@ -170,6 +179,7 @@ const MODELS = [
     textureSize: 1024,
     flatten: true,
     keepAlpha: true,
+    crown: { leaves: /crown/i, bend: 0.3 },
     lods: [
       { ratio: { default: 0.03, stem: 0.3 }, error: 0.01 },
       // Any lower and the crown falls apart into loose leaflets.
@@ -193,6 +203,7 @@ const MODELS = [
     credit: CREDITS.pondScene,
     textureSize: 512, // small trees: 512 px is plenty
     keepAlpha: true,
+    crown: { leaves: /leaves/i, bend: 0.65 },
     extract: { shrub_a: 'Bark.001_2669', shrub_b: 'Bark_2671' },
     lods: [
       { ratio: { default: 1, bark: 0.5 }, error: 0.004 },
@@ -232,6 +243,7 @@ const MODELS = [
     src: 'fern_02_1k.gltf/fern_02_1k.gltf',
     credit: CREDITS.fern,
     textureSize: 1024,
+    crown: { leaves: /fern/i, bend: 0.25 },
     variants: ['fern_02_a', 'fern_02_b', 'fern_02_c', 'fern_02_d'],
     lods: [
       { ratio: { default: 0.4 }, error: 0.004 },
@@ -255,6 +267,7 @@ const MODELS = [
     credit: CREDITS.anthurium,
     textureSize: 1024,
     // Each node in the file is a separate plant; keep the three fullest.
+    crown: { leaves: /anthurium/i, bend: 0.2 },
     variants: ['anthurium_botany_01_a', 'anthurium_botany_01_b', 'anthurium_botany_01_c'],
     lods: [{ ratio: { default: 0.09 }, error: 0.006 }],
   },
@@ -262,6 +275,7 @@ const MODELS = [
     // "Cordyline indivisa" by Katerina Bondarenko (Fab): the cabbage tree.
     name: 'cordyline',
     src: 'cordylinefree.fbx',
+    crown: { leaves: /leaves/i, bend: 0.45 },
     credit: CREDITS.cordyline,
     textureSize: 1024,
     fbx: {
@@ -283,6 +297,7 @@ const MODELS = [
     // Its own bark came from Textures.com, whose terms are stricter, so a CC0 one replaces it.
     name: 'fan_palm',
     src: 'free-game-ready-palm/source/Palm.fbx',
+    crown: { leaves: /fronds/i, bend: 0.4 },
     credit: [CREDITS.fanPalm, CREDITS.fanPalmBark],
     textureSize: 1024,
     fbx: {
@@ -461,22 +476,6 @@ function leafCards(m, keep, scale, seed) {
     }
     idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
-  // Foliage lighting: bend each card's normal outward from the canopy centre,
-  // so the crown is lit like one soft volume instead of thousands of flat cards.
-  const cards = pos.length / 12;
-  const cc = [0, 0, 0];
-  for (let i = 0; i < pos.length; i += 3) for (let k = 0; k < 3; k++) cc[k] += pos[i + k] / (pos.length / 3);
-  for (let c = 0; c < cards; c++) {
-    const mid = [0, 0, 0];
-    for (let q = 0; q < 4; q++) for (let k = 0; k < 3; k++) mid[k] += pos[(c * 4 + q) * 3 + k] / 4;
-    const out = mid.map((x, k) => x - cc[k] + (k === 1 ? 0.6 : 0));
-    const ol = Math.hypot(...out) || 1;
-    const ln = [nor[c * 12], nor[c * 12 + 1], nor[c * 12 + 2]];
-    const flip = ln[0] * out[0] + ln[1] * out[1] + ln[2] * out[2] < 0 ? -1 : 1;
-    const nn = ln.map((x, k) => x * flip * 0.3 + (out[k] / ol) * 0.7);
-    const nl = Math.hypot(...nn) || 1;
-    for (let q = 0; q < 4; q++) for (let k = 0; k < 3; k++) nor[(c * 4 + q) * 3 + k] = nn[k] / nl;
-  }
   return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), uv: Float32Array.from(uv), idx: Uint32Array.from(idx) };
 }
 
@@ -583,7 +582,7 @@ function compact(m) {
     for (let v = 0; v < remap.length; v++) if (remap[v] >= 0) out.set(src.subarray(v * size, v * size + size), remap[v] * size);
     return out;
   };
-  return { pos: take(m.pos, 3), nor: take(m.nor, 3), uv: take(m.uv, 2), idx };
+  return { pos: take(m.pos, 3), nor: take(m.nor, 3), uv: take(m.uv, 2), shade: take(m.shade, 1), idx };
 }
 
 /**
@@ -698,6 +697,7 @@ function writePrim(doc, buffer, m, material) {
   prim.setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(m.pos).setBuffer(buffer));
   if (m.nor) prim.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(m.nor).setBuffer(buffer));
   if (m.uv) prim.setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(m.uv).setBuffer(buffer));
+  if (m.shade) prim.setAttribute('_SHADE', doc.createAccessor().setType('SCALAR').setArray(m.shade).setBuffer(buffer));
   prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(m.idx).setBuffer(buffer));
   return prim;
 }
@@ -772,10 +772,12 @@ async function buildModel(cfg) {
   const report = [];
   for (const source of sources) {
     const variant = cfg.variants || cfg.extract ? source.name : cfg.name;
+    let volume = null;
     cfg.lods.forEach((lod, li) => {
       const mesh = doc.createMesh(`${variant}_lod${li}`);
       let tris = 0;
       const parts = [];
+      const prims = [];
       for (const { prim, matrix } of source.parts) {
         const matName = prim.getMaterial()?.getName() ?? '';
         const partName = prim.getName() || matName;
@@ -791,7 +793,14 @@ async function buildModel(cfg) {
         m = compact(m);
         tris += m.idx.length / 3;
         parts.push(`${partName.replace(cfg.name, '').replace(/^_/, '') || 'base'} ${(m.idx.length / 3).toLocaleString()}`);
-        mesh.addPrimitive(writePrim(doc, buffer, m, prim.getMaterial()));
+        prims.push({ m, material: prim.getMaterial() });
+      }
+      // All levels share the shade of the most detailed one, so switching doesn't show.
+      const isLeaf = (p) => cfg.crown?.leaves.test(p.material?.getName() ?? '');
+      if (cfg.crown && li === 0) volume = crownVolume(prims.filter(isLeaf).map((p) => p.m), cfg.crown.density);
+      for (const p of prims) {
+        const m = volume ? shadePrim(p.m, volume, isLeaf(p) ? cfg.crown.bend : 0) : p.m;
+        mesh.addPrimitive(writePrim(doc, buffer, m, p.material));
       }
       const node = doc.createNode(`${variant}_lod${li}`).setMesh(mesh);
       scene.addChild(node);

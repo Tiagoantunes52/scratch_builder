@@ -5,14 +5,14 @@
       "variants": [
         "island_tree"
       ],
-      "lods": 2
+      "lods": 3
     },
     "small_tree": {
       "url": "models/small_tree.glb",
       "variants": [
         "small_tree"
       ],
-      "lods": 2
+      "lods": 3
     },
     "coconut_palm": {
       "url": "models/coconut_palm.glb",
@@ -216,7 +216,7 @@
       "source": "Flora library",
       "licence": "CC BY",
       "usedFor": "Palm trees",
-      "changes": "Crown and stem merged, simplified into two levels of detail, textures resized and recompressed."
+      "changes": "Crown and stem merged, simplified into two levels of detail, leaf normals adjusted, textures resized and recompressed."
     },
     {
       "title": "Low Poly Tree Scene Free",
@@ -225,7 +225,7 @@
       "url": "https://sketchfab.com/3d-models/low-poly-tree-scene-free-89daa5e21f0d4f08a59dba0d566e88bd",
       "licence": "CC BY",
       "usedFor": "Reeds, shrubs and muddy banks around the pond",
-      "changes": "Grass tufts, two trees and the ground texture taken out of the scene; textures resized and recompressed."
+      "changes": "Grass tufts, two trees and the ground texture taken out of the scene; leaf normals adjusted, textures resized and recompressed."
     },
     {
       "source": "Poly Haven",
@@ -255,7 +255,7 @@
       "url": "https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757",
       "licence": "CC BY",
       "usedFor": "Cabbage trees",
-      "changes": "Converted from FBX, simplified into two levels of detail, textures resized and recompressed."
+      "changes": "Converted from FBX, simplified into two levels of detail, leaf normals adjusted, textures resized and recompressed."
     },
     {
       "source": "Poly Haven",
@@ -301,7 +301,7 @@
       "url": "https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098",
       "licence": "CC BY",
       "usedFor": "Palm trees (fan palms)",
-      "changes": "Converted from FBX, trunk simplified and given a different bark texture, textures recompressed."
+      "changes": "Converted from FBX, trunk simplified and given a different bark texture, leaf normals adjusted, textures recompressed."
     },
     {
       "source": "Poly Haven",
