@@ -13,6 +13,9 @@ export interface Surroundings {
   hours: number;
   /** Metres to the nearest burning campfire; Infinity without one. */
   fire: number;
+  /** 0..1 */
+  rain: number;
+  storm: number;
 }
 
 /** Loudness 0..1 of each continuous sound. */
@@ -22,6 +25,7 @@ export interface Mix {
   birds: number;
   crickets: number;
   fire: number;
+  rain: number;
 }
 
 const GREENERY: Record<Biome, number> = { deep: 0, shallows: 0.05, beach: 0.3, grass: 0.7, jungle: 1, rock: 0.15 };
@@ -33,11 +37,12 @@ export function soundMix(s: Surroundings): Mix {
   const awake = Math.max(s.daylight, dawn);
   const nearSea = 1 / (1 + (s.sea / 24) ** 1.7);
   return {
-    surf: 0.06 + 0.94 * nearSea,
-    wind: clamp(0.14 + 0.5 * smoothstep(6, 28, s.altitude) + 0.14 * nearSea, 0, 1),
-    birds: green * awake * (0.55 + 0.45 * dawn),
-    crickets: (0.12 + 0.88 * green) * (1 - smoothstep(0, 0.5, s.daylight)) * (1 - dawn),
+    surf: clamp(0.06 + 0.94 * nearSea + 0.2 * s.storm, 0, 1),
+    wind: clamp(0.14 + 0.5 * smoothstep(6, 28, s.altitude) + 0.14 * nearSea + 0.15 * s.rain + 0.55 * s.storm, 0, 1),
+    birds: green * awake * (0.55 + 0.45 * dawn) * (1 - 0.9 * s.rain),
+    crickets: (0.12 + 0.88 * green) * (1 - smoothstep(0, 0.5, s.daylight)) * (1 - dawn) * (1 - 0.8 * s.rain),
     fire: s.fire < 16 ? (1 - s.fire / 16) / (1 + (s.fire / 2.5) ** 2) : 0,
+    rain: s.rain,
   };
 }
 

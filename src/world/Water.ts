@@ -12,6 +12,8 @@ export interface WaterColors {
 
 export interface WaterUniforms {
   uWaterLevel: { value: number };
+  /** Height of the waves; 0 for a still pool. */
+  uWaveScale: { value: number };
   uLightTint: { value: THREE.Color };
   /** World XZ the water grid is centred on (follows the camera). */
   uGridOrigin: { value: THREE.Vector2 };
@@ -228,6 +230,7 @@ export function buildWater(
 ): { mesh: THREE.Mesh; uniforms: WaterUniforms } {
   const uniforms: WaterUniforms = {
     uWaterLevel: { value: 0 },
+    uWaveScale: { value: opts.waves === false ? 0 : 1 },
     uLightTint: { value: new THREE.Color(1, 1, 1) },
     uGridOrigin: { value: new THREE.Vector2() },
   };
@@ -244,7 +247,6 @@ export function buildWater(
     ...skyUniforms,
     ...uniforms,
     uTime: sharedUniforms.uTime,
-    uWaveScale: { value: opts.waves === false ? 0 : 1 },
     uWaves: { value: WAVES.map((w) => new THREE.Vector4(w.dirX, w.dirZ, w.steepness, w.wavelength)) },
     uHeightTex: { value: heightTex },
     uHalf: { value: hf.half },

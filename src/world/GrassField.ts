@@ -110,6 +110,7 @@ const VERTEX_HEAD = /* glsl */ `
   uniform vec3 uCleared[MAX_CLEARED]; // x, z, radius
   uniform vec4 uPatch; // size, blade width, height, size of the finer patch inside this one
   uniform float uTime;
+  uniform float uGale;
   uniform vec3 uOccluderTarget;
   varying vec3 vGrassColor;
   varying float vTip;
@@ -144,7 +145,7 @@ const VERTEX_NORMAL = /* glsl */ `
   float t = position.y;
   // Gusts roll across the field; each blade also trembles a little.
   float gust = sin(uTime * 1.3 + root.x * 0.21 + root.y * 0.13) * 0.5 + sin(uTime * 0.7 - root.x * 0.07 + root.y * 0.19) * 0.5;
-  vec2 bend = face * aBlade.w + vec2(0.86, 0.5) * (0.16 + 0.2 * gust) + face * sin(uTime * 4.0 + aSpot.w * 40.0) * 0.03;
+  vec2 bend = face * aBlade.w + vec2(0.86, 0.5) * (0.16 + 0.2 * gust) * uGale + face * sin(uTime * 4.0 + aSpot.w * 40.0) * 0.03;
   // Blades part around the player's feet.
   vec2 away = root - uOccluderTarget.xz;
   float near = (1.0 - smoothstep(0.15, 0.75, length(away))) * step(abs(uOccluderTarget.y - 1.1 - ground), 0.8);
@@ -204,6 +205,7 @@ export class GrassField {
           uPatch: { value: new THREE.Vector4(spec.size, spec.width, spec.height, inner) },
           uCleared: { value: this.cleared },
           uTime: sharedUniforms.uTime,
+          uGale: sharedUniforms.uGale,
           uOccluderTarget: sharedUniforms.uOccluderTarget,
         });
         shader.vertexShader = shader.vertexShader

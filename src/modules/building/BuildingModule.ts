@@ -14,6 +14,7 @@ import {
   type WorldService,
 } from '../../services';
 import type { LightSource } from '../../world/LightPool';
+import type { RoofSpot } from '../../world/Rain';
 import { ghostMaterials } from '../../world/materials';
 import { buildPiece, type PieceConfig, type PieceParams } from '../../world/models/pieces';
 import type { Interactable, InteractionOption } from '../interaction/types';
@@ -133,6 +134,15 @@ export class BuildingModule implements GameModule, BuildingService {
     for (const p of this.pieces.values()) {
       if (!p.def.station) continue;
       if (Math.hypot(p.record.x - pos.x, p.record.z - pos.z) <= radius && Math.abs(p.record.y - pos.y) < 3) out.add(p.def.station);
+    }
+    return out;
+  }
+
+  roofs(): RoofSpot[] {
+    const out: RoofSpot[] = [];
+    for (const { def, record: r } of this.pieces.values()) {
+      if (def.placement === 'roof') out.push({ x: r.x, y: r.y + 0.6, z: r.z, half: this.pieceCfg.cellSize / 2 + 0.3 });
+      else if (def.id === 'lean_to') out.push({ x: r.x, y: r.y + 1.5, z: r.z, half: 1.4 });
     }
     return out;
   }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { smoothstep } from '../core/math';
+import { lerp, smoothstep } from '../core/math';
 
 /**
  * Large, soft lighting that shadow maps can't give: clouds drifting in front
@@ -10,7 +10,8 @@ import { smoothstep } from '../core/math';
 /** Must match SKY_GLSL in skyShader.ts, so shade on the ground fits the clouds overhead. */
 const CLOUD_SCALE = 1.15;
 const CLOUD_DRIFT = [0.0045, 0.0018] as const;
-const CLOUD_EDGE = [0.52, 0.74] as const;
+const FAIR_EDGE = [0.52, 0.74] as const;
+const OVERCAST_EDGE = [0.16, 0.42] as const;
 /** How high the clouds are, in metres. Sets how large their shadows are. */
 const CLOUD_HEIGHT = 420;
 
@@ -18,8 +19,8 @@ const CLOUD_TEXELS = 64;
 const CLOUD_AREA = 480;
 /** Rows recomputed per frame; clouds move slowly, so a full refresh can take a few. */
 const CLOUD_ROWS = 8;
-/** Share of the sunlight a thick cloud takes away. */
-const CLOUD_SHADE = 0.68;
+/** Share of the sunlight a thick cloud takes away, in fair weather and when overcast. */
+const CLOUD_SHADE = [0.68, 0.94] as const;
 
 const SHADE_TEXELS = 512;
 const SHADE_AREA = 320;
@@ -36,6 +37,9 @@ const uniforms = {
   uCloudMap: { value: byteTexture(CLOUD_TEXELS) },
   uShadeMap: { value: byteTexture(SHADE_TEXELS) },
 };
+
+/** 0..1: how soaked everything is. Set by the weather. */
+export const wetness = { value: 0 };
 
 const fract = (v: number) => v - Math.floor(v);
 
@@ -63,7 +67,7 @@ function noise(x: number, y: number): number {
 }
 
 /** How thick the clouds are (0..1) between a point on the ground and the sun or moon. */
-export function cloudCoverAt(x: number, z: number, time: number, light: { x: number; y: number; z: number }): number {
+export function cloudCoverAt(x: number, z: number, time: number, light: { x: number; y: number; z: number }, cloudiness = 0): number {
   if (light.y <= 0.03) return 0;
   let px = (light.x / (light.y + 0.12) + x / CLOUD_HEIGHT) * CLOUD_SCALE + time * CLOUD_DRIFT[0];
   let py = (light.z / (light.y + 0.12) + z / CLOUD_HEIGHT) * CLOUD_SCALE + time * CLOUD_DRIFT[1];
@@ -78,7 +82,7 @@ export function cloudCoverAt(x: number, z: number, time: number, light: { x: num
     px = nx;
     amp *= 0.5;
   }
-  return smoothstep(CLOUD_EDGE[0], CLOUD_EDGE[1], sum / total) * smoothstep(0.03, 0.22, light.y);
+  return smoothstep(lerp(FAIR_EDGE[0], OVERCAST_EDGE[0], cloudiness), lerp(FAIR_EDGE[1], OVERCAST_EDGE[1], cloudiness), sum / total) * smoothstep(0.03, 0.22, light.y);
 }
 
 /** Keeps the cloud shadows moving. */
@@ -86,7 +90,8 @@ export class CloudShadows {
   private row = 0;
   private ready = false;
 
-  update(time: number, light: THREE.Vector3): void {
+  update(time: number, light: THREE.Vector3, cloudiness: number): void {
+    const shade = lerp(CLOUD_SHADE[0], CLOUD_SHADE[1], cloudiness);
     const tex = uniforms.uCloudMap.value;
     const data = tex.image.data as Uint8Array;
     const rows = this.ready ? CLOUD_ROWS : CLOUD_TEXELS;
@@ -95,7 +100,7 @@ export class CloudShadows {
       const z = ((this.row + 0.5) / CLOUD_TEXELS - 0.5) * CLOUD_AREA;
       for (let c = 0; c < CLOUD_TEXELS; c++) {
         const x = ((c + 0.5) / CLOUD_TEXELS - 0.5) * CLOUD_AREA;
-        data[this.row * CLOUD_TEXELS + c] = 255 * (1 - CLOUD_SHADE * cloudCoverAt(x, z, time, light));
+        data[this.row * CLOUD_TEXELS + c] = 255 * (1 - shade * cloudCoverAt(x, z, time, light, cloudiness));
       }
       this.row = (this.row + 1) % CLOUD_TEXELS;
     }
@@ -165,7 +170,7 @@ function swap(source: string, find: string, replacement: string): string {
  * foot: a tree's own crown isn't in its shade.
  */
 export function applyGroundLight(shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }, onGround = false): void {
-  Object.assign(shader.uniforms, uniforms);
+  Object.assign(shader.uniforms, uniforms, { uWet: wetness });
   const rise = onGround
     ? 'float groundRise = 0.0;'
     : `vec4 groundRoot = vec4(0.0, 0.0, 0.0, 1.0);
@@ -189,7 +194,21 @@ export function applyGroundLight(shader: { uniforms: Record<string, THREE.IUnifo
     #endif`,
   );
   const sun = 'getSunLightInfo( sunLight, directLight );';
-  shader.fragmentShader = swap(shader.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vGroundLight;');
+  shader.fragmentShader = swap(shader.fragmentShader, '#include <common>', '#include <common>\nvarying vec2 vGroundLight;\nuniform float uWet;');
+  // Wet things are darker and shinier, but not under a roof or a dense tree.
+  const material = shader.fragmentShader.includes('#include <lights_physical_fragment>') ? '#include <lights_physical_fragment>' : '#include <lights_lambert_fragment>';
+  shader.fragmentShader = swap(
+    shader.fragmentShader,
+    material,
+    `{
+      float wetness = uWet * smoothstep(0.4, 0.75, vGroundLight.y);
+      diffuseColor.rgb *= 1.0 - 0.34 * wetness;
+      #ifdef STANDARD
+        roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.38), wetness * 0.8);
+      #endif
+    }
+    ${material}`,
+  );
   shader.fragmentShader = swap(
     shader.fragmentShader,
     '#include <lights_fragment_begin>',

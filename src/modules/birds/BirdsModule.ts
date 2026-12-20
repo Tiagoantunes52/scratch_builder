@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../../core/math';
 import { createRng } from '../../core/rng';
 import type { GameContext, GameModule } from '../../core/Module';
-import { Tokens, type TimeService } from '../../services';
+import { Tokens, type TimeService, type WeatherService } from '../../services';
 import { sharedUniforms } from '../../world/materials';
 import { merge, paintSmooth, triangles } from '../../world/models/util';
 
@@ -55,6 +55,7 @@ function gullGeometry(): THREE.BufferGeometry {
 export class BirdsModule implements GameModule {
   readonly id = 'birds';
   private time!: TimeService;
+  private weather?: WeatherService;
   private mesh!: THREE.InstancedMesh;
   private flap!: THREE.InstancedBufferAttribute;
   private flocks: Flock[] = [];
@@ -62,6 +63,7 @@ export class BirdsModule implements GameModule {
 
   init(ctx: GameContext): void {
     this.time = ctx.services.get(Tokens.time);
+    this.weather = ctx.services.tryGet(Tokens.weather);
     const rng = createRng(ctx.state.seed ^ 0x6011);
     this.flocks = Array.from({ length: FLOCKS }, (_, f) => ({
       angle: ((f + rng() * 0.6) / FLOCKS) * Math.PI * 2,
@@ -104,8 +106,8 @@ export class BirdsModule implements GameModule {
   update(dt: number): void {
     this.elapsed += dt;
     const h = this.time.hours;
-    // They come out at first light and settle at dusk.
-    const awake = smoothstep(5.4, 6.4, h) * (1 - smoothstep(18.6, 19.4, h));
+    // They come out at first light and settle at dusk, or when it rains.
+    const awake = smoothstep(5.4, 6.4, h) * (1 - smoothstep(18.6, 19.4, h)) * (1 - smoothstep(0.1, 0.4, this.weather?.rain ?? 0));
     this.mesh.visible = awake > 0;
     if (!this.mesh.visible) return;
     const t = this.elapsed;

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MediaManifest } from '../../assets/AssetLibrary';
 import type { GameContext, GameModule } from '../../core/Module';
-import { Tokens, type AudioService, type BuildingService, type PlayerService, type TimeService, type WorldService } from '../../services';
+import { Tokens, type AudioService, type BuildingService, type PlayerService, type TimeService, type WeatherService, type WorldService } from '../../services';
 import { soundMix, strideLength, type Mix } from './mix';
 
 const STORAGE_KEY = 'scratch_builder.volume.v1';
@@ -27,6 +27,7 @@ export class AudioModule implements GameModule, AudioService {
   private time!: TimeService;
   private player!: PlayerService;
   private building?: BuildingService;
+  private weather?: WeatherService;
 
   private audio: AudioContext | null = null;
   private master!: GainNode;
@@ -70,6 +71,7 @@ export class AudioModule implements GameModule, AudioService {
   start(ctx: GameContext): void {
     this.player = ctx.services.get(Tokens.player);
     this.building = ctx.services.tryGet(Tokens.building);
+    this.weather = ctx.services.tryGet(Tokens.weather);
     this.lastPosition.copy(this.player.position);
     const assets = ctx.services.get(Tokens.assets);
     if (!assets.media || typeof AudioContext === 'undefined') return;
@@ -101,6 +103,8 @@ export class AudioModule implements GameModule, AudioService {
         else if (action === 'knap') this.play('stepStone', 1.2, 0, 0.7);
       }),
     );
+    // Far thunder is quieter and deeper.
+    this.cleanup.push(ctx.events.on('weather:thunder', ({ distance }) => this.play('thunder', 1.3 / (1 + distance / 1100), random(-0.6, 0.6), 1.1 - Math.min(0.35, distance / 8000))));
     // Sounds arrive while the game already runs; each joins in when it's ready.
     for (const [name, sound] of Object.entries(assets.media.sounds)) void this.fetchSound(name, sound, (url) => assets.url(url));
   }
@@ -174,6 +178,8 @@ export class AudioModule implements GameModule, AudioService {
       daylight: this.time.daylight,
       hours: this.time.hours,
       fire: this.building?.distanceToStation('campfire', this.player.position) ?? Infinity,
+      rain: this.weather?.rain ?? 0,
+      storm: this.weather?.storm ?? 0,
     });
     const now = this.audio!.currentTime;
     this.surf.gain.setTargetAtTime(mix.surf, now, FADE);
@@ -185,7 +191,7 @@ export class AudioModule implements GameModule, AudioService {
 
     if (this.clock > this.nextGull) {
       this.nextGull = this.clock + random(7, 26);
-      if (this.time.daylight > 0.4 && sea < 60) this.play('gull', random(0.12, 0.4) * (1 - sea / 80), random(-0.8, 0.8));
+      if (this.time.daylight > 0.4 && sea < 60 && (this.weather?.rain ?? 0) < 0.3) this.play('gull', random(0.12, 0.4) * (1 - sea / 80), random(-0.8, 0.8));
     }
   }
 

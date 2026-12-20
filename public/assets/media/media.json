@@ -85,6 +85,20 @@
     "media/stepWood_3.mp3"
    ]
   },
+  "rain": {
+   "urls": [
+    "media/rain.mp3"
+   ],
+   "loop": {
+    "start": 0.12,
+    "end": 20.12
+   }
+  },
+  "thunder": {
+   "urls": [
+    "media/thunder.mp3"
+   ]
+  },
   "treeFall": {
    "urls": [
     "media/treeFall.mp3"
@@ -164,6 +178,22 @@
    "url": "https://opengameart.org/node/5701",
    "licence": "CC0",
    "usedFor": "Footsteps on wood"
+  },
+  {
+   "title": "AMB Rain Loop 1",
+   "author": "Kresiek The Furry",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/amb-rain-loop-1",
+   "licence": "CC0",
+   "usedFor": "Rain"
+  },
+  {
+   "title": "Rain + Long Thunder",
+   "author": "WuxiaScrub",
+   "source": "OpenGameArt",
+   "url": "https://opengameart.org/content/rain-long-thunder",
+   "licence": "CC0",
+   "usedFor": "Thunder"
   },
   {
    "title": "Tree Chop Fall Thud",

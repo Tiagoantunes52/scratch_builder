@@ -31,6 +31,8 @@ const SOURCES = {
   splashes: oga('Water Splash and Sand Footsteps', 'Peludo', 'water-splash-and-sand-footsteps', 'Wading and swimming'),
   steps: oga("Fantozzi's Footsteps", 'Fantozzi', 'fantozzis-footsteps-grasssand-stone', 'Footsteps on sand, grass and rock'),
   woodSteps: { ...oga('Different Steps', 'TinyWorlds', '', 'Footsteps on wood'), url: 'https://opengameart.org/node/5701' },
+  rain: oga('AMB Rain Loop 1', 'Kresiek The Furry', 'amb-rain-loop-1', 'Rain'),
+  thunder: oga('Rain + Long Thunder', 'WuxiaScrub', 'rain-long-thunder', 'Thunder'),
   chop: oga('Tree Chop Fall Thud', 'kheetor', 'tree-chop-fall-thud', 'Felling a tree'),
   stars: {
     title: 'Deep Star Maps 2020',
@@ -63,6 +65,9 @@ const SOUNDS = {
   stepSand: { from: 'steps', files: sand.map((s) => `Fantozzi-Sand${s}.flac`), level: -26 },
   stepStone: { from: 'steps', files: sand.map((s) => `Fantozzi-Stone${s}.flac`), level: -26 },
   stepWood: { from: 'woodSteps', files: ['wood01.ogg', 'wood02.ogg', 'wood03.ogg'], level: -24 },
+  rain: { from: 'rain', files: ['rain.ogg'], loop: 20, start: 20, filter: 'highpass=f=90', level: -23 },
+  // Only the thunder: cut out of the rain around it, whose hiss is filtered away.
+  thunder: { from: 'thunder', files: ['thunder.ogg'], filter: 'atrim=21.4:41,asetpts=PTS-STARTPTS,lowpass=f=2600,afade=t=out:st=12:d=7.4', level: -18 },
   treeFall: { from: 'chop', files: ['chop.ogg'], level: -20 },
 };
 

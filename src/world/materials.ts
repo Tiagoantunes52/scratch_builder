@@ -4,6 +4,8 @@ import { applyGroundLight } from './groundLight';
 /** Shared time uniform for wind, water and fire animation. */
 export const sharedUniforms = {
   uTime: { value: 0 },
+  /** Wind strength: 1 is a breeze, about 3 a storm. */
+  uGale: { value: 1 },
   /**
    * Point the camera looks at (the player's chest). Props between the camera
    * and this point dissolve so the player is never hidden by trees or roofs.
@@ -16,6 +18,7 @@ const propMaterials = new Map<string, THREE.MeshStandardMaterial>();
 const PROP_VERTEX_HEAD = /* glsl */ `
   #include <common>
   uniform float uTime;
+  uniform float uGale;
   uniform float uSway;
   varying vec3 vPropWorld;
 `;
@@ -29,7 +32,7 @@ const PROP_VERTEX_BODY = /* glsl */ `
       swayOrigin = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
     #endif
     float swayPhase = uTime * 1.4 + swayOrigin.x * 0.13 + swayOrigin.y * 0.17;
-    float swayAmt = uSway * swayH * swayH * 0.006;
+    float swayAmt = uSway * swayH * swayH * 0.006 * uGale;
     transformed.x += (sin(swayPhase) + 0.35 * sin(swayPhase * 2.7)) * swayAmt;
     transformed.z += cos(swayPhase * 0.8) * swayAmt * 0.6;
   }
@@ -109,6 +112,7 @@ export function applyPropShader<T extends THREE.Material>(mat: T, sway: number, 
   const swayUniform = { value: sway };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
+    shader.uniforms.uGale = sharedUniforms.uGale;
     shader.uniforms.uSway = swayUniform;
     shader.uniforms.uOccluderTarget = sharedUniforms.uOccluderTarget;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', PROP_VERTEX_HEAD).replace('#include <begin_vertex>', PROP_VERTEX_BODY);
