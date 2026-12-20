@@ -11,7 +11,6 @@ export interface CharacterLook {
   skin: number;
   /** Hair style id (see HAIR_STYLES). */
   hair: string;
-  beard: boolean;
   /** Index into HAIR_COLORS. */
   hairColor: number;
   /** Indices into CLOTH_COLORS. */
@@ -48,18 +47,22 @@ export const CLOTH_COLORS: Array<{ name: string; hex: string }> = [
   { name: 'Charcoal', hex: '#3d3d40' },
 ];
 
-/**
- * Hair styles and the hair mesh each body uses for them (a style missing for a
- * body isn't offered: the short cut's sideburns don't sit right on the
- * narrower head).
- */
+/** Hair styles. Every body has its own fitted version of each (see scripts/blender/make_characters.py). */
 export const HAIR_STYLES: Array<{ id: string; name: string; mesh: Partial<Record<BodyType, string>> }> = [
-  { id: 'short', name: 'Short', mesh: { male: 'Hair_SimpleParted' } },
-  { id: 'buzzed', name: 'Buzzed', mesh: { male: 'Hair_Buzzed', female: 'Hair_BuzzedFemale' } },
-  { id: 'long', name: 'Long', mesh: { male: 'Hair_Long', female: 'Hair_Long' } },
-  { id: 'buns', name: 'Buns', mesh: { male: 'Hair_Buns', female: 'Hair_Buns' } },
+  ...[
+    ['short', 'Short'],
+    ['buzzed', 'Buzzed'],
+    ['ponytail', 'Ponytail'],
+    ['bob', 'Bob'],
+    ['long', 'Long'],
+    ['braids', 'Braids'],
+    ['afro', 'Afro'],
+  ].map(([id, name]) => ({ id, name, mesh: { male: `${id}_male`, female: `${id}_female` } })),
   { id: 'none', name: 'None', mesh: {} },
 ];
+
+/** Styles from earlier versions, and what they became. */
+const OLD_STYLES: Record<string, string> = { buns: 'ponytail' };
 
 /** Styles offered for a body. */
 export function hairStylesFor(body: BodyType) {
@@ -71,14 +74,19 @@ export function hairMesh(look: CharacterLook): string | null {
   return HAIR_STYLES.find((s) => s.id === look.hair)?.mesh[look.body] ?? null;
 }
 
-const DEFAULT_HAIR: Record<BodyType, string> = { male: 'short', female: 'long' };
+const DEFAULT_HAIR: Record<BodyType, string> = { male: 'short', female: 'ponytail' };
 
-export const DEFAULT_LOOK: CharacterLook = { body: 'male', skin: 1, hair: 'short', beard: false, hairColor: 1, shirt: 0, shorts: 3 };
+export const DEFAULT_LOOK: CharacterLook = { body: 'male', skin: 1, hair: 'short', hairColor: 1, shirt: 0, shorts: 3 };
 
-/** The same look on another body: the hair style changes if that body doesn't have it; no beard on the female body. */
+/** The same look on another body: the hair style changes if that body doesn't have it. */
 export function withBody(look: CharacterLook, body: BodyType): CharacterLook {
   const hair = hairStylesFor(body).some((s) => s.id === look.hair) ? look.hair : DEFAULT_HAIR[body];
-  return { ...look, body, hair, beard: body === 'male' && look.beard };
+  return { ...look, body, hair };
+}
+
+/** The style if this body has it, else the body's default. */
+function hairFor(body: BodyType, hair: string | undefined): string {
+  return hairStylesFor(body).some((s) => s.id === hair) ? hair! : DEFAULT_HAIR[body];
 }
 
 /** A look from saved (untrusted) data: unknown or missing fields get defaults. */
@@ -89,8 +97,7 @@ export function sanitizeLook(data: unknown): CharacterLook {
   return {
     body,
     skin: index(d.skin, SKIN_TONES.length, DEFAULT_LOOK.skin),
-    hair: hairStylesFor(body).some((s) => s.id === d.hair) ? (d.hair as string) : DEFAULT_HAIR[body],
-    beard: body === 'male' && d.beard === true,
+    hair: hairFor(body, typeof d.hair === 'string' ? (OLD_STYLES[d.hair] ?? d.hair) : undefined),
     hairColor: index(d.hairColor, HAIR_COLORS.length, DEFAULT_LOOK.hairColor),
     shirt: index(d.shirt, CLOTH_COLORS.length, DEFAULT_LOOK.shirt),
     shorts: index(d.shorts, CLOTH_COLORS.length, DEFAULT_LOOK.shorts),

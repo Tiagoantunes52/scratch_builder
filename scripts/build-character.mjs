@@ -1,7 +1,8 @@
 /**
- * Player character: Quaternius "Universal Base Characters" (bodies, hair) and
- * "Universal Animation Library" 1 + 2 (clips). Everything shares one skeleton,
- * so the game can mix any body, hair style and clip.
+ * Player character: two realistic bodies made with MakeHuman (MPFB, CC0; see
+ * scripts/blender/make_characters.py) and Quaternius' "Universal Animation
+ * Library" 1 + 2 (clips). Both use Unreal-style bone names; the game turns
+ * the clips to fit the bodies' own rest pose when it loads them.
  *
  * Writes:
  *   models/character_<body>.glb  skinned body, eyes, brows, plus clothes made
@@ -20,19 +21,18 @@ import { dedup, meshopt, prune, resample, textureCompress } from '@gltf-transfor
 import { MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 
-const BASE = 'Universal Base Characters[Standard]/Universal Base Characters[Standard]';
 const UAL1 = 'Universal Animation Library[Standard]/Universal Animation Library[Standard]/Unreal-Godot';
 const UAL2 = 'Universal Animation Library 2[Standard]/Universal Animation Library 2[Standard]/Unreal-Godot';
 
 export const CHARACTER = {
   credits: {
     bodies: {
-      title: 'Universal Base Characters',
-      author: 'Quaternius',
-      source: 'quaternius.com',
-      url: 'https://quaternius.com',
+      title: 'MakeHuman system assets',
+      author: 'MakeHuman Community',
+      source: 'MakeHuman (MPFB)',
+      url: 'https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html',
       licence: 'CC0',
-      usedFor: 'The player character (bodies and hair)',
+      usedFor: 'The player character (bodies, skin, eyes and hair)',
     },
     anims: {
       title: 'Universal Animation Library 1 and 2',
@@ -43,29 +43,14 @@ export const CHARACTER = {
       usedFor: 'Player animations',
     },
   },
+  /** Made by scripts/blender/make_characters.py. */
   bodies: {
-    male: {
-      src: `${BASE}/Base Characters/Godot - UE/Superhero_Male_FullBody.gltf`,
-      // The "Light" and "Dark" sets only differ in the underwear colour; the
-      // game tints the skin itself.
-      color: `${BASE}/Base Characters/Textures/T_Superhero_Male_Ligh.png`,
-      // Unity/Godot normals are OpenGL-style, like three.js expects.
-      normal: `${BASE}/Base Characters/Textures/Normals Unity - Godot/T_Superhero_Male_Normal.png`,
-    },
-    female: {
-      src: `${BASE}/Base Characters/Godot - UE/Superhero_Female_FullBody.gltf`,
-      color: `${BASE}/Base Characters/Textures/T_Superhero_Female_Light_BaseColor.png`,
-      normal: `${BASE}/Base Characters/Textures/Normals Unity - Godot/T_Superhero_Female_Normal.png`,
-    },
+    male: { src: 'mpfb/body_male.glb' },
+    female: { src: 'mpfb/body_female.glb' },
   },
   textureSize: 1024,
-  /** Hair style → the body it was modelled on (the game scales it a little for the other one). */
-  hair: {
-    dir: `${BASE}/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)`,
-    styles: { Hair_SimpleParted: 'male', Hair_Buzzed: 'male', Hair_Beard: 'male', Hair_Long: 'female', Hair_Buns: 'female', Hair_BuzzedFemale: 'female' },
-    normalDir: `${BASE}/Base Characters/Textures/Normals Unity - Godot`,
-    textureSize: 512,
-  },
+  /** Hair styles are in the body files, as meshes named hair_<style>. */
+  hairTextureSize: 512,
   anims: {
     files: [`${UAL1}/UAL1_Standard.glb`, `${UAL2}/UAL2_Standard.glb`],
     /** Same clips with root motion: only read to measure how fast each one moves. */
@@ -370,29 +355,32 @@ async function imageBytes(path) {
   return new Uint8Array(await sharp(path).png().toBuffer());
 }
 
+/** MPFB's names for the two bones whose names differ from the clips'. */
+const BONE_NAMES = { head: 'Head', Root: 'root' };
+
 async function buildBody(io, SRC, OUT, name, cfg) {
-  const doc = await readGltf(io, join(SRC, cfg.src));
+  const doc = await io.read(join(SRC, cfg.src));
   const root = doc.getRoot();
-  stripAttributes(root);
-  // Name materials for the game (it tints skin, brows and clothes at runtime).
+  for (const node of root.listNodes()) if (BONE_NAMES[node.getName()]) node.setName(BONE_NAMES[node.getName()]);
+  // Hair goes in its own file (buildHair); the body keeps skin, eyes, brows and lashes.
+  for (const node of root.listNodes()) if (node.getName().startsWith('hair_')) node.dispose();
   let bodyPrim = null;
   for (const mesh of root.listMeshes()) {
     for (const prim of mesh.listPrimitives()) {
       const mat = prim.getMaterial();
       const matName = mat.getName();
-      if (/Superhero/.test(matName)) {
-        mat.setName('skin');
+      // Named for the game, which tints skin, brows and clothes. MPFB marks them all as blended.
+      if (/eyebrow|eyelash/i.test(matName)) {
+        mat.setName('brows').setAlphaMode('MASK').setAlphaCutoff(0.4).setNormalTexture(null);
+      } else if (/low-poly|eye/i.test(matName)) {
+        mat.setName('eyes').setAlphaMode('OPAQUE');
+      } else {
+        mat.setName('skin').setAlphaMode('OPAQUE').setRoughnessFactor(Math.max(0.55, mat.getRoughnessFactor()));
         bodyPrim = prim;
-        mat.getBaseColorTexture()?.setImage(await imageBytes(join(SRC, CHARACTER.bodies[name].color))).setMimeType('image/png');
-        mat.getNormalTexture()?.setImage(await imageBytes(join(SRC, CHARACTER.bodies[name].normal))).setMimeType('image/png');
-      } else if (/Eyes/.test(matName)) mat.setName('eyes');
-      else if (/Hair/.test(matName)) {
-        mat.setName('brows');
-        // Brows share the hair colour, which the game sets.
-        mat.setNormalTexture(null);
       }
     }
   }
+  if (!bodyPrim) throw new Error(`${cfg.src}: no body mesh`);
   const bodyMesh = root.listMeshes().find((m) => m.listPrimitives().includes(bodyPrim));
   const skin = root.listNodes().find((nd) => nd.getMesh() === bodyMesh).getSkin();
   const clothes = makeClothes(doc, bodyPrim, skin, CHARACTER.clothes);
@@ -401,43 +389,31 @@ async function buildBody(io, SRC, OUT, name, cfg) {
   const out = join(OUT, 'models', `character_${name}.glb`);
   await finish(io, doc, out, CHARACTER.textureSize);
   console.log(`  ${name}: shirt ${clothes.shirtTris} + shorts ${clothes.shortsTris} triangles, ${clothes.removed} body triangles hidden → ${out}`);
-  return { url: `models/character_${name}.glb`, pelvisHeight: +pelvis[1].toFixed(4) };
+  return { url: `models/character_${name}.glb`, pelvisHeight: +pelvis[1].toFixed(4), retarget: true };
 }
 
-/** Hair styles as plain meshes in Head-bone space (every vertex follows the head only). */
+/**
+ * Hair styles as plain meshes in Head-bone space (every vertex follows the
+ * head only), named <style>_<body>: each body has hair fitted to its head.
+ */
 async function buildHair(io, SRC, OUT) {
-  const cfg = CHARACTER.hair;
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene('hair');
-  const materials = {};
-  const material = async (src) => {
-    const key = src.getName();
-    if (materials[key]) return materials[key];
-    const m = doc.createMaterial(`hair_${key.replace(/^MI_Hair_?/, '')}`).setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(src.getRoughnessFactor()).setMetallicFactor(0);
-    const color = src.getBaseColorTexture();
-    if (color) m.setBaseColorTexture(doc.createTexture().setImage(color.getImage()).setMimeType(color.getMimeType()));
-    const normalName = src.getNormalTexture()?.getURI().split('/').pop();
-    if (normalName && existsSync(join(SRC, cfg.normalDir, normalName))) {
-      m.setNormalTexture(doc.createTexture().setImage(await imageBytes(join(SRC, cfg.normalDir, normalName))).setMimeType('image/png'));
-    }
-    materials[key] = m;
-    return m;
-  };
   const styles = {};
-  for (const [style, body] of Object.entries(cfg.styles)) {
-    const path = join(SRC, cfg.dir, `${style}.gltf`);
-    if (!existsSync(path)) {
-      console.warn(`  ! hair ${style}: ${path} not found`);
-      continue;
-    }
-    const src = await readGltf(io, path);
-    const skin = src.getRoot().listSkins()[0];
-    const head = skin.listJoints().findIndex((jt) => jt.getName() === 'Head');
+  for (const [body, cfg] of Object.entries(CHARACTER.bodies)) {
+    const path = join(SRC, cfg.src);
+    if (!existsSync(path)) continue;
+    const src = await io.read(path);
+    const srcRoot = src.getRoot();
+    const skin = srcRoot.listSkins()[0];
+    const head = skin.listJoints().findIndex((jt) => jt.getName() === 'head' || jt.getName() === 'Head');
     const m = skin.getInverseBindMatrices().getElement(head, []);
-    const mesh = doc.createMesh(style);
-    for (const sm of src.getRoot().listMeshes()) {
-      for (const prim of sm.listPrimitives()) {
+    for (const node of srcRoot.listNodes()) {
+      const style = node.getName().match(/^hair_(.+)$/)?.[1];
+      if (!style || !node.getMesh()) continue;
+      const mesh = doc.createMesh(`${style}_${body}`);
+      for (const prim of node.getMesh().listPrimitives()) {
         const P = prim.getAttribute('POSITION');
         const N = prim.getAttribute('NORMAL');
         const UV = prim.getAttribute('TEXCOORD_0');
@@ -449,26 +425,32 @@ async function buildHair(io, SRC, OUT) {
           P.getElement(i, v);
           for (let r = 0; r < 3; r++) pos[i * 3 + r] = m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r];
           N.getElement(i, v);
-          // The bind matrices are rigid here, so normals take the same rotation.
+          // The bind matrices are rigid, so normals take the same rotation.
           for (let r = 0; r < 3; r++) nor[i * 3 + r] = m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2];
           if (uv) {
             UV.getElement(i, v);
             uv.set(v.slice(0, 2), i * 2);
           }
         }
-        const out = doc.createPrimitive().setMaterial(await material(prim.getMaterial()));
+        const from = prim.getMaterial();
+        const mat = doc.createMaterial(`hair_${style}`).setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.6).setMetallicFactor(0).setAlphaMode('MASK').setAlphaCutoff(0.35).setDoubleSided(true);
+        const color = from.getBaseColorTexture();
+        if (color) mat.setBaseColorTexture(doc.createTexture().setImage(color.getImage()).setMimeType(color.getMimeType()));
+        const normal = from.getNormalTexture();
+        if (normal) mat.setNormalTexture(doc.createTexture().setImage(normal.getImage()).setMimeType(normal.getMimeType()));
+        const out = doc.createPrimitive().setMaterial(mat);
         out.setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(pos).setBuffer(buffer));
         out.setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(nor).setBuffer(buffer));
         if (uv) out.setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(uv).setBuffer(buffer));
         out.setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint32Array(prim.getIndices().getArray())).setBuffer(buffer));
         mesh.addPrimitive(out);
       }
+      scene.addChild(doc.createNode(`${style}_${body}`).setMesh(mesh));
+      styles[`${style}_${body}`] = body;
     }
-    scene.addChild(doc.createNode(style).setMesh(mesh));
-    styles[style] = body;
   }
   const out = join(OUT, 'models', 'character_hair.glb');
-  await finish(io, doc, out, cfg.textureSize);
+  await finish(io, doc, out, CHARACTER.hairTextureSize);
   console.log(`  hair: ${Object.keys(styles).join(', ')} → ${out}`);
   return { url: 'models/character_hair.glb', styles };
 }

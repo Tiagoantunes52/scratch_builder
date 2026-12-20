@@ -75,7 +75,6 @@ export class CharacterPanel implements UIPanel {
         'div',
         { class: 'choices' },
         ...hairStylesFor(look.body).map((s) => choice(s.name, look.hair === s.id, () => this.set({ hair: s.id }))),
-        look.body === 'male' ? choice(look.beard ? 'Beard ✓' : 'Beard', look.beard, () => this.set({ beard: !look.beard })) : null,
       ),
       swatches(HAIR_COLORS.map((c) => ({ name: c.name, css: c.hex })), look.hairColor, 'hairColor'),
       h('h3', null, 'Shirt'),

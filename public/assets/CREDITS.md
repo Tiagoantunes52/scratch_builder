@@ -15,7 +15,6 @@ The game shows the same list under Menu → Credits.
 | Cordyline indivisa | Katerina Bondarenko | Cabbage trees | [Fab](https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757) | CC BY |
 | Aerial Beach 01 |  | Wet sand and lagoon floor | [Poly Haven](https://polyhaven.com/a/aerial_beach_01) | CC0 |
 | Leafy Grass |  | Grassland | [Poly Haven](https://polyhaven.com/a/leafy_grass) | CC0 |
-| Universal Base Characters | Quaternius | The player character (bodies and hair) | [quaternius.com](https://quaternius.com) | CC0 |
 | Universal Animation Library 1 and 2 | Quaternius | Player animations | [quaternius.com](https://quaternius.com) | CC0 |
 | Plant Series – Palm Tree | Luigi Maria di Silvestre (UPWARD / Spazio Silvestre) | Palm trees (fan palms) | [Sketchfab](https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098) | CC BY |
 | Palm Tree Bark |  | Trunks of the fan palms | [Poly Haven](https://polyhaven.com/a/palm_tree_bark) | CC0 |
@@ -27,6 +26,7 @@ The game shows the same list under Menu → Credits.
 | Calathea Orbifolia 01 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/calathea_orbifolia_01) | CC0 |
 | Weed Plant 02 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/weed_plant_02) | CC0 |
 | Pachira Aquatica 01 |  | Jungle saplings | [Poly Haven](https://polyhaven.com/a/pachira_aquatica_01) | CC0 |
+| MakeHuman system assets | MakeHuman Community | The player character (bodies, skin, eyes and hair) | [MakeHuman (MPFB)](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) | CC0 |
 
 CC0 assets need no attribution; Poly Haven appreciates a link.
 
