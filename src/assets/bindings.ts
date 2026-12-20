@@ -38,6 +38,12 @@ export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOption
   'fern#1': { asset: 'fern', variant: 'fern_02_b', scale: 1.7, lodDistances: [15, Infinity] },
   'fern#2': { asset: 'fern', variant: 'fern_02_c', scale: 1.8, lodDistances: [15, Infinity] },
   'fern#3': { asset: 'fern', variant: 'fern_02_d', scale: 1.9, lodDistances: [15, Infinity] },
+  // Patches of small plants (≈2.5 m across): the jungle's undergrowth.
+  'undergrowth#0': { asset: 'fern_patch', variant: 'fern_patch', lodDistances: [14, 34, Infinity] },
+  'undergrowth#1': { asset: 'calathea_patch', variant: 'calathea_patch', lodDistances: [14, 34, Infinity] },
+  'undergrowth#2': { asset: 'seedling_patch', variant: 'seedling_patch', lodDistances: [12, 30, Infinity] },
+  'undergrowth#3': { asset: 'sapling_patch', variant: 'sapling_patch_a', lodDistances: [18, 45, Infinity] },
+  'undergrowth#4': { asset: 'sapling_patch', variant: 'sapling_patch_b', lodDistances: [18, 45, Infinity] },
   // Poly Haven "Coast Rocks 03" (21 × 28 m), scaled to ≈9 × 11 m patches along the shore.
   coast_rocks: { asset: 'coast_rocks', scale: 0.4, lodDistances: [60, Infinity] },
   // Poly Haven "Anthurium" plants as jungle undergrowth (three variants).

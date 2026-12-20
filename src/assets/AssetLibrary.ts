@@ -78,7 +78,7 @@ export type ProgressFn = (done: number, total: number, label: string) => void;
 
 const COLOR_TEXTURES = /_color$/;
 /** Asset materials that are foliage, so sunlight shines through them. */
-const LEAF_MATERIALS = /crown|leaves|fronds|fern|anthurium|grass/i;
+const LEAF_MATERIALS = /crown|leaves|fronds|fern|anthurium|calathea|weed|grass/i;
 /** Those with small leaves, lit by their place in the crown (see `crown` in scripts/build-assets.mjs). */
 const CROWN_MATERIALS = /leaves/i;
 

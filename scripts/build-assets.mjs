@@ -47,6 +47,9 @@ const OUT = 'public/assets';
  *             crown-shade.mjs). `leaves` matches the leaf materials, `bend`
  *             turns their normals towards the light (0..1, more for small
  *             leaves), `density` scales how dark the inside gets.
+ * patches   – scatter small plants over a spot and make them one model, so a
+ *             dense floor takes few draw calls: { name: { plants, count,
+ *             radius, scale } }. "plants" lists the node names of each plant.
  * keepAlpha – keep the source's alpha-tested materials (otherwise only
  *             `foliageMatch` materials are; the rest become opaque).
  *
@@ -72,6 +75,9 @@ const CREDITS = {
   anthurium: { ...POLY_HAVEN, title: 'Anthurium Botany 01', url: 'https://polyhaven.com/a/anthurium_botany_01', usedFor: 'Jungle undergrowth' },
   fern: { ...POLY_HAVEN, title: 'Fern 02', url: 'https://polyhaven.com/a/fern_02', usedFor: 'Jungle ferns' },
   coastRocks: { ...POLY_HAVEN, title: 'Coast Rocks 03', url: 'https://polyhaven.com/a/coast_rocks_03', usedFor: 'Rocky patches along the shore' },
+  calathea: { ...POLY_HAVEN, title: 'Calathea Orbifolia 01', url: 'https://polyhaven.com/a/calathea_orbifolia_01', usedFor: 'Jungle undergrowth' },
+  pachira: { ...POLY_HAVEN, title: 'Pachira Aquatica 01', url: 'https://polyhaven.com/a/pachira_aquatica_01', usedFor: 'Jungle saplings' },
+  seedlings: { ...POLY_HAVEN, title: 'Weed Plant 02', url: 'https://polyhaven.com/a/weed_plant_02', usedFor: 'Jungle undergrowth' },
   coconutPalm: {
     title: 'Coconut Palm (Cocos nucifera)',
     author: 'Peak and Tower',
@@ -248,6 +254,66 @@ const MODELS = [
     lods: [
       { ratio: { default: 0.4 }, error: 0.004 },
       { ratio: { default: 0.1 }, error: 0.03 },
+    ],
+  },
+  {
+    // The same ferns in patches: the jungle floor.
+    name: 'fern_patch',
+    src: 'fern_02_1k.gltf/fern_02_1k.gltf',
+    credit: CREDITS.fern,
+    textureSize: 512,
+    crown: { leaves: /fern/i, bend: 0.25 },
+    patches: { fern_patch: { plants: [['fern_02_a'], ['fern_02_b'], ['fern_02_c'], ['fern_02_d']], count: 6, radius: 1.15, scale: [1.2, 2.1] } },
+    lods: [
+      { ratio: { default: 0.3 }, error: 0.008 },
+      { ratio: { default: 0.07 }, error: 0.05 },
+      { ratio: { default: 0.02 }, error: 0.15 },
+    ],
+  },
+  {
+    // Poly Haven "Calathea Orbifolia 01" (0.2–0.4 m): broad round leaves.
+    name: 'calathea_patch',
+    src: 'calathea_orbifolia_01_1k.gltf/calathea_orbifolia_01_1k.gltf',
+    credit: CREDITS.calathea,
+    textureSize: 512,
+    crown: { leaves: /calathea/i, bend: 0.2 },
+    patches: { calathea_patch: { plants: ['a', 'b', 'c', 'd', 'e'].map((v) => [`calathea_orbifolia_01_${v}`]), count: 8, radius: 1.1, scale: [1.5, 2.3] } },
+    lods: [
+      { ratio: { default: 0.1 }, error: 0.01 },
+      { ratio: { default: 0.025 }, error: 0.05 },
+      { ratio: { default: 0.008 }, error: 0.15 },
+    ],
+  },
+  {
+    // Poly Haven "Weed Plant 02" (≈0.2 m), enlarged: broad-leaved seedlings.
+    name: 'seedling_patch',
+    acrossSeams: true,
+    src: 'weed_plant_02_1k.gltf/weed_plant_02_1k.gltf',
+    credit: CREDITS.seedlings,
+    textureSize: 512,
+    crown: { leaves: /weed/i, bend: 0.2 },
+    patches: { seedling_patch: { plants: ['a', 'b', 'c', 'd', 'e'].map((v) => [`weed_plant_02_${v}_LOD0`]), count: 14, radius: 1.3, scale: [2.4, 4.2] } },
+    lods: [
+      { ratio: { default: 0.07 }, error: 0.015 },
+      { ratio: { default: 0.02 }, error: 0.06 },
+      { ratio: { default: 0.006 }, error: 0.2 },
+    ],
+  },
+  {
+    // Poly Haven "Pachira Aquatica 01": young trees of the tropical wetlands, 0.7–1.9 m.
+    name: 'sapling_patch',
+    src: 'pachira_aquatica_01_1k.gltf/pachira_aquatica_01_1k.gltf',
+    credit: CREDITS.pachira,
+    textureSize: 1024,
+    crown: { leaves: /leaves/i, bend: 0.45 },
+    patches: {
+      sapling_patch_a: { plants: ['d', 'c', 'b'].map((v) => [`pachira_aquatica_01_bark_${v}`, `pachira_aquatica_01_leaves_${v}`]), count: 4, radius: 0.95, scale: [1.1, 1.6] },
+      sapling_patch_b: { plants: ['c', 'a', 'd'].map((v) => [`pachira_aquatica_01_bark_${v}`, `pachira_aquatica_01_leaves_${v}`]), count: 3, radius: 0.8, scale: [1.2, 1.9] },
+    },
+    lods: [
+      { ratio: { default: 0.1, bark: 0.06 }, error: 0.012 },
+      { ratio: { default: 0.025, bark: 0.015 }, error: 0.06 },
+      { ratio: { default: 0.008, bark: 0.006 }, error: 0.2 },
     ],
   },
   {
@@ -566,6 +632,53 @@ function transformPrim(m, e) {
   return { ...m, pos, nor };
 }
 
+/** Node name → a place in the patch, as matrices: evenly spread, but at random angles and sizes. */
+function scatter(patch, nodes, seed) {
+  const rand = rng(seed);
+  const parts = [];
+  for (let i = 0; i < patch.count; i++) {
+    const a = i * 2.39996 + rand() * 0.8;
+    const d = patch.radius * Math.sqrt((i + 0.35) / patch.count);
+    const turn = rand() * Math.PI * 2;
+    const s = patch.scale[0] + (patch.scale[1] - patch.scale[0]) * rand();
+    const [c, n] = [Math.cos(turn) * s, Math.sin(turn) * s];
+    const place = [c, 0, -n, 0, 0, s, 0, 0, n, 0, c, 0, Math.cos(a) * d, 0, Math.sin(a) * d, 1];
+    for (const name of patch.plants[i % patch.plants.length]) {
+      const node = nodes.find((x) => x.getName() === name);
+      if (!node) throw new Error(`no node called "${name}"`);
+      // Plants stand side by side in the file; each one's own spot becomes the origin.
+      const own = [...node.getWorldMatrix()];
+      own[12] = own[13] = own[14] = 0;
+      for (const prim of node.getMesh().listPrimitives()) parts.push({ prim, matrix: mat4Mul(place, own) });
+    }
+  }
+  return parts;
+}
+
+/** One primitive per material. */
+function mergeByMaterial(prims) {
+  const groups = new Map();
+  for (const p of prims) groups.set(p.material, [...(groups.get(p.material) ?? []), p.m]);
+  const join = (list, key) => {
+    const out = new Float32Array(list.reduce((n, m) => n + m[key].length, 0));
+    let at = 0;
+    for (const m of list) {
+      out.set(m[key], at);
+      at += m[key].length;
+    }
+    return out;
+  };
+  return [...groups].map(([material, list]) => {
+    const idx = [];
+    let base = 0;
+    for (const m of list) {
+      for (const v of m.idx) idx.push(v + base);
+      base += m.pos.length / 3;
+    }
+    return { material, m: { pos: join(list, 'pos'), nor: join(list, 'nor'), uv: join(list, 'uv'), idx: Uint32Array.from(idx) } };
+  });
+}
+
 /** Drop vertices no triangle uses any more. */
 function compact(m) {
   const remap = new Int32Array(m.pos.length / 3).fill(-1);
@@ -731,7 +844,9 @@ async function buildModel(cfg) {
   // Each source is one model (or one variant): a name and its primitives.
   let sources;
   const originalNodes = root.listNodes();
-  if (cfg.extract) {
+  if (cfg.patches) {
+    sources = Object.entries(cfg.patches).map(([name, patch], i) => ({ name, parts: scatter(patch, originalNodes, 77 + i), nodes: [] }));
+  } else if (cfg.extract) {
     sources = Object.entries(cfg.extract).map(([name, nodeName]) => {
       const node = originalNodes.find((n) => n.getName() === nodeName);
       if (!node) throw new Error(`${cfg.name}: no node called "${nodeName}" in ${cfg.src}`);
@@ -771,13 +886,13 @@ async function buildModel(cfg) {
 
   const report = [];
   for (const source of sources) {
-    const variant = cfg.variants || cfg.extract ? source.name : cfg.name;
+    const variant = cfg.variants || cfg.extract || cfg.patches ? source.name : cfg.name;
     let volume = null;
     cfg.lods.forEach((lod, li) => {
       const mesh = doc.createMesh(`${variant}_lod${li}`);
       let tris = 0;
       const parts = [];
-      const prims = [];
+      let prims = [];
       for (const { prim, matrix } of source.parts) {
         const matName = prim.getMaterial()?.getName() ?? '';
         const partName = prim.getName() || matName;
@@ -792,9 +907,10 @@ async function buildModel(cfg) {
         }
         m = compact(m);
         tris += m.idx.length / 3;
-        parts.push(`${partName.replace(cfg.name, '').replace(/^_/, '') || 'base'} ${(m.idx.length / 3).toLocaleString()}`);
+        if (!cfg.patches) parts.push(`${partName.replace(cfg.name, '').replace(/^_/, '') || 'base'} ${(m.idx.length / 3).toLocaleString()}`);
         prims.push({ m, material: prim.getMaterial() });
       }
+      if (cfg.patches) prims = mergeByMaterial(prims);
       // All levels share the shade of the most detailed one, so switching doesn't show.
       const isLeaf = (p) => cfg.crown?.leaves.test(p.material?.getName() ?? '');
       if (cfg.crown && li === 0) volume = crownVolume(prims.filter(isLeaf).map((p) => p.m), cfg.crown.density);
@@ -804,11 +920,11 @@ async function buildModel(cfg) {
       }
       const node = doc.createNode(`${variant}_lod${li}`).setMesh(mesh);
       scene.addChild(node);
-      report.push(`${variant} LOD${li}: ${Math.round(tris).toLocaleString()} triangles (${parts.join(', ')})`);
+      report.push(`${variant} LOD${li}: ${Math.round(tris).toLocaleString()} triangles${parts.length ? ` (${parts.join(', ')})` : ''}`);
     });
     for (const n of source.nodes) n.dispose();
   }
-  if (cfg.extract) for (const n of originalNodes) n.dispose();
+  if (cfg.extract || cfg.patches) for (const n of originalNodes) n.dispose();
 
   // Resizing an image with alpha premultiplies it, which blackens the colour
   // under fully transparent pixels. On cut-out leaves that darkens the edges
@@ -849,7 +965,7 @@ async function buildModel(cfg) {
   await io.write(out, doc);
   manifest.models[cfg.name] = {
     url: `models/${cfg.name}.glb`,
-    variants: sources.map((source) => (cfg.variants || cfg.extract ? source.name : cfg.name)),
+    variants: sources.map((source) => (cfg.variants || cfg.extract || cfg.patches ? source.name : cfg.name)),
     lods: cfg.lods.length,
   };
   credit(cfg.credit);

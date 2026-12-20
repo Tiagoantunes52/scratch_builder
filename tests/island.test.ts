@@ -117,3 +117,32 @@ describe('Terrain mesh', () => {
     }
   });
 });
+
+describe('Undergrowth', () => {
+  const build = (seed: number) => generateIsland(seed, NODES, CONFIG.world);
+
+  it('fills the jungle without touching what was there before', () => {
+    for (const seed of [1234, 7, 99]) {
+      const island = build(seed);
+      const plants = island.decor.filter((d) => d.kind === 'undergrowth');
+      expect(plants.length).toBeGreaterThan(300);
+      expect(plants.length).toBeLessThan(6000);
+      const hf = island.heightfield;
+      const small = new Set(NODES.filter((d) => !d.collider).map((d) => d.id));
+      const pickups = island.nodes.filter((n) => small.has(n.type));
+      for (const p of plants) {
+        expect(['jungle', 'grass']).toContain(hf.biomeAt(p.x, p.z));
+        expect(p.y).toBeGreaterThanOrEqual(1);
+        expect(Math.hypot(...p.up!)).toBeCloseTo(1, 5);
+        expect(Math.hypot(p.x - island.spawn.x, p.z - island.spawn.z)).toBeGreaterThan(13);
+      }
+      const nearest = Math.min(...pickups.map((n) => Math.min(...plants.map((p) => Math.hypot(p.x - n.x, p.z - n.z)))));
+      expect(nearest).toBeGreaterThan(1.4);
+    }
+  });
+
+  it('is the same every time for a seed', () => {
+    const list = () => build(42).decor.filter((d) => d.kind === 'undergrowth');
+    expect(list()).toEqual(list());
+  });
+});

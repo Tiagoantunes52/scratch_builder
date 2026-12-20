@@ -45,8 +45,8 @@ export interface WorldService {
   surfaceAt(x: number, z: number): number;
   /** Water depth at a point, to the wavy surface (0 on dry land). */
   waterDepthAt(x: number, z: number): number;
-  /** Keep grass and small plants off a circle (under a building). Returns a function that undoes it. */
-  clearGround(x: number, z: number, radius: number): () => void;
+  /** Keep grass and small plants off a circle (under a building); `keepGrass` only removes the plants. Returns a function that undoes it. */
+  clearGround(x: number, z: number, radius: number, keepGrass?: boolean): () => void;
   /** Dim the ambient light on the ground (under a tree or floor). Returns a function that undoes it. */
   addShade(x: number, z: number, radius: number, strength: number): () => void;
   /** 0..1: how much of the sun (or moon) the clouds let through at a point. */
