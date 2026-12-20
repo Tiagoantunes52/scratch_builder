@@ -9,13 +9,10 @@ The game shows the same list under Menu → Credits.
 | Tree Small 02 |  | Hardwood trees, bark of building logs | [Poly Haven](https://polyhaven.com/a/tree_small_02) | CC0 |
 | Coconut Palm (Cocos nucifera) | Peak and Tower | Palm trees | Flora library | CC BY |
 | Low Poly Tree Scene Free | Nicholas 3D | Reeds, shrubs and muddy banks around the pond | [Sketchfab](https://sketchfab.com/3d-models/low-poly-tree-scene-free-89daa5e21f0d4f08a59dba0d566e88bd) | CC BY |
-| Historic Gemstone Mineral Quartz Stone Hard 02 |  | Flint outcrops | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
-| Beach Rock |  | Loose stones, campfire rings, and rocks at the pond, spring and tide pools | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Fern 02 |  | Jungle ferns | [Poly Haven](https://polyhaven.com/a/fern_02) | CC0 |
 | Coast Rocks 03 |  | Rocky patches along the shore | [Poly Haven](https://polyhaven.com/a/coast_rocks_03) | CC0 |
 | Anthurium Botany 01 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/anthurium_botany_01) | CC0 |
 | Cordyline indivisa | Katerina Bondarenko | Cabbage trees | [Fab](https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757) | CC BY |
-| Forest Hut Free Prop | EVOLVE Studio | The hut you build as your first shelter | [Fab](https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f) | Fab Standard License |
 | Aerial Beach 01 |  | Wet sand and lagoon floor | [Poly Haven](https://polyhaven.com/a/aerial_beach_01) | CC0 |
 | Leafy Grass |  | Grassland | [Poly Haven](https://polyhaven.com/a/leafy_grass) | CC0 |
 | Quarry 02 (HDR) |  | Daytime lighting | [Poly Haven](https://polyhaven.com/a/quarry_02) | CC0 |
@@ -26,13 +23,10 @@ The game shows the same list under Menu → Credits.
 | Ground092A |  | Beach sand | [ambientCG](https://ambientcg.com/view?id=Ground092A) | CC0 |
 | Cliff Side |  | Rocky highlands and cliffs | [Poly Haven](https://polyhaven.com/a/cliff_side) | CC0 |
 | Forest Leaves 03 |  | Jungle floor | [Poly Haven](https://polyhaven.com/a/forest_leaves_03) | CC0 |
+| Boulder 01 |  | Flint outcrops | [Poly Haven](https://polyhaven.com/a/boulder_01) | CC0 |
+| Rock 07 |  | Loose stones, campfire rings, and rocks at the pond, spring and tide pools | [Poly Haven](https://polyhaven.com/a/rock_07) | CC0 |
 
 CC0 assets need no attribution; Poly Haven appreciates a link.
-
-Assets under the Fab Standard License may be built into the game, but not given away
-on their own. Fab allows sharing the files through a private repository; a public one
-offers them to everyone. Check Fab's terms (https://www.fab.com/eula) before publishing,
-or swap these assets for CC0 ones (Poly Haven and ambientCG have similar ones).
 
 CC BY assets: commercial use is fine, as long as the game credits each one (title and
 author), names the licence, and says how it was changed. The game does this on its

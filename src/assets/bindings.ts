@@ -22,12 +22,12 @@ export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOption
   palm: { asset: 'fan_palm', scale: 1, yOffset: -0.05, lodDistances: [35, Infinity] },
   // "Cordyline indivisa" (Fab, ≈5.4 m) as the cabbage tree.
   cabbage_tree: { asset: 'cordyline', scale: 0.85, yOffset: -0.03, lodDistances: [40, Infinity] },
-  // Megascans "Quartz Stone" (≈20 cm) scaled up to the ≈2 m flint outcrops in the highlands.
-  flint_rock: { asset: 'quartz_stone', scale: 10, yOffset: -0.08, lodDistances: [35, Infinity] },
+  // Poly Haven "Boulder 01" (≈1.8 m): the flint outcrops in the highlands.
+  flint_rock: { asset: 'boulder', scale: 1.15, yOffset: -0.08, lodDistances: [35, Infinity] },
   // The same scan at hand size is the loose stones you pick up.
-  stone: { asset: 'beach_rock', scale: 0.75, yOffset: -0.02 },
-  // Megascans "Beach Rock" (≈40 cm, here ≈50 cm before each rock's own scale): decoration around the pond.
-  pond_rock: { asset: 'beach_rock', scale: 1.2 },
+  stone: { asset: 'rock', scale: 0.75, yOffset: -0.02 },
+  // Poly Haven "Rock 07" (≈40 cm, here ≈50 cm before each rock's own scale): decoration around the pond.
+  pond_rock: { asset: 'rock', scale: 1.2 },
   // From "Low Poly Tree Scene Free": reeds and small trees around the pond.
   'reed#0': { asset: 'pond_grass', variant: 'tuft_small', scale: 2.4 },
   'reed#1': { asset: 'pond_grass', variant: 'tuft_dense', scale: 2.0 },
@@ -40,8 +40,6 @@ export const MODEL_BINDINGS: Record<string, { asset: string } & ModelBuildOption
   'fern#3': { asset: 'fern', variant: 'fern_02_d', scale: 1.9, lodDistances: [15, Infinity] },
   // Poly Haven "Coast Rocks 03" (21 × 28 m), scaled to ≈9 × 11 m patches along the shore.
   coast_rocks: { asset: 'coast_rocks', scale: 0.4, lodDistances: [60, Infinity] },
-  // EVOLVE Studio "Forest Hut" (≈2.9 × 2.2 × 1.6 m), scaled so you can stand under it: the lean-to you build.
-  lean_to_asset: { asset: 'forest_hut', scale: 1.2, yOffset: -0.02, lodDistances: [30, Infinity] },
   // Poly Haven "Anthurium" plants as jungle undergrowth (three variants).
   'anthurium#0': { asset: 'anthurium', variant: 'anthurium_botany_01_a', scale: 1.7 },
   'anthurium#1': { asset: 'anthurium', variant: 'anthurium_botany_01_b', scale: 1.7 },
@@ -64,11 +62,11 @@ const ROCK_SCENES: Record<string, { detail: string; rocks: Array<{ at: [number, 
       { at: [0.4, -0.04, -0.52], turn: 4.0, scale: [1.7, 1.6, 1.4] },
     ],
   },
-  shellfish: { detail: 'tide_pool_life', rocks: [{ at: [0.08, -0.05, -0.12], turn: 0.7, scale: [2.6, 1.6, 2.4] }] },
+  shellfish: { detail: 'tide_pool_life', rocks: [{ at: [0.04, -0.13, 0], turn: 0.7, scale: [2.5, 1.35, 3.4] }] },
 };
 
 function rockScene(lib: AssetLibrary, scene: (typeof ROCK_SCENES)[string]): Model {
-  const rock = lib.buildModel('beach_rock', {}, 0)!.lods[0].parts;
+  const rock = lib.buildModel('rock', {}, 0)!.lods[0].parts;
   const up = new THREE.Vector3(0, 1, 0);
   const parts = scene.rocks.flatMap(({ at, turn, scale }) => {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromAxisAngle(up, turn), new THREE.Vector3(...scale));
@@ -86,7 +84,7 @@ export function applyAssetBindings(lib: AssetLibrary): string[] {
     registerModel(key, (sway) => lib.buildModel(b.asset, b, sway)!);
     bound.push(key);
   }
-  if (lib.hasModel('beach_rock')) {
+  if (lib.hasModel('rock')) {
     for (const [key, scene] of Object.entries(ROCK_SCENES)) {
       registerModel(key, () => rockScene(lib, scene));
       bound.push(key);
