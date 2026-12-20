@@ -103,17 +103,17 @@
     "sand_color": {
       "url": "textures/sand_color.webp",
       "average": [
-        0.3166,
-        0.2239,
-        0.1443
+        0.7717,
+        0.6279,
+        0.4428
       ]
     },
     "sand_normal": {
       "url": "textures/sand_normal.webp",
       "average": [
-        0.2129,
-        0.2128,
-        0.9693
+        0.2143,
+        0.2169,
+        0.9372
       ]
     },
     "seabed_color": {
@@ -135,33 +135,33 @@
     "rock_color": {
       "url": "textures/rock_color.webp",
       "average": [
-        0.0706,
-        0.0604,
-        0.0466
+        0.2013,
+        0.0858,
+        0.0309
       ]
     },
     "rock_normal": {
       "url": "textures/rock_normal.webp",
       "average": [
-        0.2055,
-        0.2143,
-        0.8602
+        0.2161,
+        0.1828,
+        0.8451
       ]
     },
     "soil_color": {
       "url": "textures/soil_color.webp",
       "average": [
-        0.1301,
-        0.1086,
-        0.0446
+        0.0593,
+        0.0369,
+        0.0143
       ]
     },
     "soil_normal": {
       "url": "textures/soil_normal.webp",
       "average": [
-        0.2121,
-        0.21,
-        0.8331
+        0.2101,
+        0.2183,
+        0.7704
       ]
     },
     "grass_color": {
@@ -288,32 +288,11 @@
       "changes": "Converted from FBX, centred, given a second level of detail, textures resized and recompressed."
     },
     {
-      "source": "Quixel Megascans on Fab",
-      "url": "https://www.fab.com",
-      "licence": "Fab Standard License",
-      "title": "Thai Rippled Sand",
-      "usedFor": "Beach sand"
-    },
-    {
       "source": "Poly Haven",
       "licence": "CC0",
       "title": "Aerial Beach 01",
       "url": "https://polyhaven.com/a/aerial_beach_01",
       "usedFor": "Wet sand and lagoon floor"
-    },
-    {
-      "source": "Quixel Megascans on Fab",
-      "url": "https://www.fab.com",
-      "licence": "Fab Standard License",
-      "title": "Layered Rock Cliff",
-      "usedFor": "Rocky highlands and cliffs"
-    },
-    {
-      "source": "Quixel Megascans on Fab",
-      "url": "https://www.fab.com",
-      "licence": "Fab Standard License",
-      "title": "Soil Cracked",
-      "usedFor": "Jungle floor"
     },
     {
       "source": "Poly Haven",
@@ -360,6 +339,27 @@
       "title": "Palm Tree Bark",
       "url": "https://polyhaven.com/a/palm_tree_bark",
       "usedFor": "Trunks of the fan palms"
+    },
+    {
+      "title": "Ground092A",
+      "source": "ambientCG",
+      "url": "https://ambientcg.com/view?id=Ground092A",
+      "licence": "CC0",
+      "usedFor": "Beach sand"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Cliff Side",
+      "url": "https://polyhaven.com/a/cliff_side",
+      "usedFor": "Rocky highlands and cliffs"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Forest Leaves 03",
+      "url": "https://polyhaven.com/a/forest_leaves_03",
+      "usedFor": "Jungle floor"
     }
   ],
   "character": {

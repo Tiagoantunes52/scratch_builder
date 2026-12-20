@@ -151,11 +151,11 @@ Assets in use (see `public/assets/CREDITS.md` for sources and licences):
 - **Forest Hut Free Prop** (Fab, EVOLVE Studio) is the lean-to you build: a pole frame with a mossy, patched tarp, scaled up a little so you can stand under the front.
 - **Low Poly Tree Scene Free** (Sketchfab) dresses the pond: its grass tufts are the reeds at the water's edge, its two small trees stand around it, and its ground texture makes the muddy banks.
 - Terrain photo layers, each adding detail on top of the game's own colours:
-  - **Thai Rippled Sand** (Megascans) on the beach, and **Aerial Beach 01** (Poly Haven) on the wet sand and lagoon floor.
+  - **Ground092A** (ambientCG) on the beach, and **Aerial Beach 01** (Poly Haven) on the wet sand and lagoon floor.
   - **Leafy Grass** (Poly Haven) on the grassland.
-  - **Soil Cracked** (Megascans) on the jungle floor.
+  - **Forest Leaves 03** (Poly Haven) on the jungle floor.
   - The pond scene's mud-and-moss ground on the pond's banks.
-  - **Layered Rock Cliff** (Megascans) on the rocky highlands and steep slopes. It's projected from the sides on cliffs, so the strata stay horizontal.
+  - **Cliff Side** (Poly Haven) on the rocky highlands and steep slopes. It's projected from the sides on cliffs, so the strata stay horizontal.
 - **Quarry 02** HDR (Poly Haven) gives image-based daytime lighting, turned to match the game's sun.
 - **Universal Base Characters** and **Universal Animation Library 1 and 2** (Quaternius, CC0) are the player character and its animations (see below).
 
