@@ -142,6 +142,8 @@ export interface BuildableDef {
   requires?: string;
   /** Crafting station this piece provides when placed. */
   station?: string;
+  /** For fires: what it takes to light it again after the rain put it out. */
+  relight?: ItemStack[];
 }
 
 export interface ProgressStats {

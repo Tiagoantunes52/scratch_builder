@@ -312,7 +312,7 @@ kbd {
 .toasts {
   position: absolute;
   right: 16px;
-  top: 110px;
+  top: 168px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -389,7 +389,7 @@ kbd {
 
 .saved {
   position: absolute;
-  top: 92px;
+  top: 148px;
   right: 18px;
   font-size: 12px;
   color: var(--muted);

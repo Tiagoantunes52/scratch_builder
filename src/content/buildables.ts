@@ -5,7 +5,7 @@ export const BUILDABLES: BuildableDef[] = [
     id: 'campfire',
     name: 'Campfire',
     icon: '🔥',
-    description: 'Light at night and a place to cook.',
+    description: 'Light at night and a place to cook. Rain puts it out, unless it burns under a lean-to.',
     cost: [
       { item: 'stone', count: 5 },
       { item: 'stick', count: 3 },
@@ -13,6 +13,10 @@ export const BUILDABLES: BuildableDef[] = [
     placement: 'free',
     model: 'campfire',
     station: 'campfire',
+    relight: [
+      { item: 'stick', count: 2 },
+      { item: 'fiber', count: 1 },
+    ],
   },
   {
     id: 'lean_to',

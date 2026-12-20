@@ -315,7 +315,8 @@ export class UIModule implements GameModule, UIService {
       const opts = target.options
         .map((o, i) => {
           const k = `<kbd>${keyLabel(keys[i])}</kbd>`;
-          return o.available ? `${k} ${o.label}` : `<span class="disabled">${k} ${o.label} <i>(${o.reason})</i></span>`;
+          const cost = (o.cost ?? []).map((s) => ` ${s.count} ${this.ctx.content.items.get(s.item).icon}`).join('');
+          return o.available ? `${k} ${o.label}${cost}` : `<span class="disabled">${k} ${o.label}${cost} <i>(${o.reason})</i></span>`;
         })
         .join('&nbsp;&nbsp; ');
       this.setPrompt(`<b>${target.title}</b><br>${opts}`);

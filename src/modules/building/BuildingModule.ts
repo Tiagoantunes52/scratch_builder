@@ -11,6 +11,7 @@ import {
   type ProgressionService,
   type TimeService,
   type UIService,
+  type WeatherService,
   type WorldService,
 } from '../../services';
 import type { LightSource } from '../../world/LightPool';
@@ -19,6 +20,7 @@ import { ghostMaterials } from '../../world/materials';
 import { buildPiece, type PieceConfig, type PieceParams } from '../../world/models/pieces';
 import type { Interactable, InteractionOption } from '../interaction/types';
 import { BuildGrid, type Cell } from './BuildGrid';
+import { soakFire } from './fire';
 import { getPlacementStrategy, type Placement } from './placement';
 
 interface PieceRecord {
@@ -32,6 +34,8 @@ interface PieceRecord {
   cell?: Cell;
   edge?: string;
   outward?: Cell;
+  /** A fire the rain has put out. */
+  out?: boolean;
 }
 
 interface LivePiece {
@@ -40,6 +44,8 @@ interface LivePiece {
   object: THREE.Object3D;
   colliders: number[];
   fire?: THREE.Object3D;
+  /** 0..1: how close the rain is to putting this fire out. */
+  soaked: number;
   light?: LightSource;
   unlight?: () => void;
   /** Lets grass and plants grow back when the piece is removed. */
@@ -84,6 +90,9 @@ export class BuildingModule implements GameModule, BuildingService {
   private userRot = 0;
   private raycaster = new THREE.Raycaster();
   private t = 0;
+  private weather?: WeatherService;
+  /** Game time up to which rain has been counted. */
+  private rainedUntil = 0;
 
   init(ctx: GameContext): void {
     this.ctx = ctx;
@@ -108,6 +117,8 @@ export class BuildingModule implements GameModule, BuildingService {
     this.needs = ctx.services.get(Tokens.needs);
     this.crafting = ctx.services.get(Tokens.crafting);
     this.ui = ctx.services.get(Tokens.ui);
+    this.weather = ctx.services.tryGet(Tokens.weather);
+    this.rainedUntil = this.time.totalHours;
     // Platforms first so walls/roofs find their grid cells.
     const order = (r: PieceRecord) => (this.ctx.content.buildables.get(r.def).placement === 'platform' ? 0 : 1);
     [...this.pending].sort((a, b) => order(a) - order(b)).forEach((r) => this.spawn(r));
@@ -132,7 +143,7 @@ export class BuildingModule implements GameModule, BuildingService {
   stationsNear(pos: THREE.Vector3, radius: number): Set<string> {
     const out = new Set<string>();
     for (const p of this.pieces.values()) {
-      if (!p.def.station) continue;
+      if (!p.def.station || p.record.out) continue;
       if (Math.hypot(p.record.x - pos.x, p.record.z - pos.z) <= radius && Math.abs(p.record.y - pos.y) < 3) out.add(p.def.station);
     }
     return out;
@@ -150,7 +161,7 @@ export class BuildingModule implements GameModule, BuildingService {
   distanceToStation(station: string, pos: THREE.Vector3): number {
     let nearest = Infinity;
     for (const { def, record } of this.pieces.values()) {
-      if (def.station === station) nearest = Math.min(nearest, Math.hypot(record.x - pos.x, record.y - pos.y, record.z - pos.z));
+      if (def.station === station && !record.out) nearest = Math.min(nearest, Math.hypot(record.x - pos.x, record.y - pos.y, record.z - pos.z));
     }
     return nearest;
   }
@@ -163,7 +174,7 @@ export class BuildingModule implements GameModule, BuildingService {
     this.ctx.scene.add(build.object);
     const owner = `piece:${record.uid}`;
     const colliders = build.colliders.map((s) => this.world.physics.add(s, owner));
-    const live: LivePiece = { record, def, object: build.object, colliders, fire: build.fire };
+    const live: LivePiece = { record, def, object: build.object, colliders, fire: build.fire, soaked: 0 };
 
     switch (def.placement) {
       case 'platform':
@@ -257,7 +268,28 @@ export class BuildingModule implements GameModule, BuildingService {
     return out;
   }
 
+  private relightOption(p: LivePiece): InteractionOption {
+    const cost = p.def.relight ?? [];
+    const raining = this.weather && this.weather.rain > 0.05 && !this.isCovered(p.record);
+    const reason = raining ? 'too wet, wait for the rain to stop' : this.inventory.hasAll(cost) ? undefined : 'not enough materials';
+    return {
+      label: 'Light',
+      cost,
+      available: !reason,
+      reason,
+      duration: 2.5,
+      anim: 'craft',
+      perform: () => {
+        if (!this.inventory.takeAll(cost)) return;
+        p.record.out = undefined;
+        p.soaked = 0;
+        this.ctx.events.emit('building:action', { buildable: p.def.id, action: 'light', uid: p.record.uid });
+      },
+    };
+  }
+
   private campfireOptions(p: LivePiece): InteractionOption[] {
+    if (p.record.out) return [this.relightOption(p)];
     const check = this.crafting.check('cook_fish');
     return [
       {
@@ -369,6 +401,7 @@ export class BuildingModule implements GameModule, BuildingService {
 
   update(dt: number): void {
     this.t += dt;
+    this.rainOnFires();
     this.animateFires();
 
     const { input } = this.ctx;
@@ -429,14 +462,45 @@ export class BuildingModule implements GameModule, BuildingService {
     }
   }
 
+  /** Under a roof or lean-to, where the rain doesn't reach. */
+  private isCovered(r: PieceRecord): boolean {
+    return this.roofs().some((s) => Math.max(Math.abs(s.x - r.x), Math.abs(s.z - r.z)) < s.half && r.y < s.y);
+  }
+
+  /** Counts all rain since last time, so a wet night puts fires out while you sleep. */
+  private rainOnFires() {
+    const now = this.time.totalHours;
+    const from = this.rainedUntil;
+    this.rainedUntil = now;
+    if (!this.weather || now <= from) return;
+    const { weather } = this;
+    let out = 0;
+    for (const p of this.pieces.values()) {
+      if (!p.fire || p.record.out || this.isCovered(p.record)) continue;
+      p.soaked = soakFire(p.soaked, from, now, (h) => weather.rainAt(h));
+      if (p.soaked < 1) continue;
+      p.record.out = true;
+      out++;
+      this.ctx.events.emit('building:fireOut', { uid: p.record.uid });
+    }
+    if (out) this.ui.toast(out > 1 ? 'The rain put out your campfires.' : 'The rain put out your campfire.', 'warn');
+  }
+
   private animateFires() {
     const night = 1 - this.time.daylight;
     for (const p of this.pieces.values()) {
       if (!p.fire || !p.light) continue;
+      p.fire.visible = !p.record.out;
+      if (p.record.out) {
+        p.light.intensity = 0;
+        continue;
+      }
+      // It dies down as it gets wet.
+      const strength = 1 - 0.75 * p.soaked;
       const k = p.record.uid * 1.7;
       const flicker = 0.85 + Math.sin(this.t * 13 + k) * 0.08 + Math.sin(this.t * 7.3 + k) * 0.07;
-      p.fire.scale.set(1, flicker * (0.95 + Math.sin(this.t * 17 + k) * 0.08), 1);
-      p.light.intensity = (2 + 10 * night) * flicker;
+      p.fire.scale.set(1, strength * flicker * (0.95 + Math.sin(this.t * 17 + k) * 0.08), 1);
+      p.light.intensity = (2 + 10 * night) * flicker * strength;
     }
   }
 }
