@@ -41,7 +41,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Firefox and geckodriver come with the runner. It has no GPU, so WebGL runs in software,
+      # and Firefox only offers that with a (virtual) display. Takes about two minutes.
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libegl1 libgles2 libgl1-mesa-dri libglx-mesa0 xvfb
-      - run: npm run test:shaders
-        continue-on-error: true
       - run: CHECK_WINDOW=1 xvfb-run -a -s "-screen 0 1280x800x24" npm run test:shaders
