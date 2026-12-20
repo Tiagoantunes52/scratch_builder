@@ -45,18 +45,34 @@ const PALETTE = {
   sand: C('#e6dabd'),
   seabed: C('#dccfac'),
   deep: C('#6f948f'),
+  grassLush: C('#4a7d33'),
   grass: C('#79a64a'),
-  grassDry: C('#a3b75c'),
+  grassDry: C('#b9a96a'),
   jungle: C('#4b7733'),
   jungleDark: C('#3d652c'),
   rock: C('#8e877e'),
-  rockDark: C('#6c675f'),
+  rockDark: C('#5a554e'),
 };
 
 function hash(ix: number, iz: number): number {
   let h = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Smooth noise in 0..1 with features about `size` metres across: patches of drier grass, darker rock. */
+function patches(x: number, z: number, size: number): number {
+  const fx = x / size;
+  const fz = z / size;
+  const ix = Math.floor(fx);
+  const iz = Math.floor(fz);
+  const u = fx - ix;
+  const v = fz - iz;
+  const su = u * u * (3 - 2 * u);
+  const sv = v * v * (3 - 2 * v);
+  const a = hash(ix, iz) + (hash(ix + 1, iz) - hash(ix, iz)) * su;
+  const b = hash(ix, iz + 1) + (hash(ix + 1, iz + 1) - hash(ix, iz + 1)) * su;
+  return a + (b - a) * sv;
 }
 
 export function buildTerrainMesh(
@@ -83,6 +99,8 @@ export function buildTerrainMesh(
 
       const biome = BIOMES[hf.biomes[i]];
       const r = hash(ix, iz);
+      // Two sizes of patches, so neither looks like a grid.
+      const wide = patches(x + 300, z - 170, 34) * 0.65 + patches(x - 90, z + 40, 11) * 0.35;
       const slope = hf.slopeAt(x, z);
       const sand = biome === 'beach' || biome === 'shallows' || biome === 'deep' ? 1 : 0;
       const rock = Math.max(biome === 'rock' ? 1 : 0, h > 2 ? smoothstep(0.75, 1.15, slope) : 0);
@@ -103,14 +121,17 @@ export function buildTerrainMesh(
         case 'beach':
           c.copy(PALETTE.sand);
           break;
-        case 'grass':
-          c.copy(PALETTE.grass).lerp(PALETTE.grassDry, r * 0.6);
+        case 'grass': {
+          // Lusher in the hollows, drier on bumps and in sandy soil near the beach.
+          const dry = smoothstep(0.3, 0.75, wide + slope * 0.4 - smoothstep(2, 9, h) * 0.25 + 0.08);
+          c.copy(PALETTE.grassLush).lerp(PALETTE.grass, smoothstep(0, 0.45, dry)).lerp(PALETTE.grassDry, smoothstep(0.5, 1, dry));
           break;
+        }
         case 'jungle':
-          c.copy(PALETTE.jungle).lerp(PALETTE.jungleDark, r);
+          c.copy(PALETTE.jungle).lerp(PALETTE.jungleDark, wide * 0.7 + r * 0.3);
           break;
         case 'rock':
-          c.copy(PALETTE.rock).lerp(PALETTE.rockDark, r);
+          c.copy(PALETTE.rock).lerp(PALETTE.rockDark, wide * 0.75 + r * 0.25);
           break;
       }
       if (h > 2) c.lerp(PALETTE.rockDark, smoothstep(0.7, 1.2, slope) * 0.8);
@@ -369,6 +390,12 @@ export function buildTerrainMesh(
             vec3 rock = texture2D(uRockMap, rockUvX).rgb * rockBlend.x
               + texture2D(uRockMap, rockUvY).rgb * rockBlend.y
               + texture2D(uRockMap, rockUvZ).rgb * rockBlend.z;
+            // The same scan 2.8 times larger and shifted on top, so its repeats don't line up.
+            vec3 rockP2 = vTerrainWorld * 0.071 + vec3(0.37, 0.11, 0.73);
+            vec3 rock2 = texture2D(uRockMap, rockP2.zy).rgb * rockBlend.x
+              + texture2D(uRockMap, rockP2.xz).rgb * rockBlend.y
+              + texture2D(uRockMap, rockP2.xy).rgb * rockBlend.z;
+            rock = mix(rock, rock2, 0.45);
             // The scan is red sandstone: take its light and dark, and only a hint of its rust,
             // so the volcanic peak stays grey.
             vec3 detail = rock / uRockAvg;
