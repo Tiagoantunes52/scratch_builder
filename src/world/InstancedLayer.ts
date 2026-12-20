@@ -20,6 +20,8 @@ export interface InstanceSpec {
   z: number;
   rot: number;
   scale: number;
+  /** Which way is up for it, if not straight up: the ground's normal. */
+  up?: readonly [number, number, number];
 }
 
 export interface LayerOptions {
@@ -77,6 +79,7 @@ export function pickLod(distance: number, limits: readonly number[], drawDistanc
 
 const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
+const tmpTilt = new THREE.Quaternion();
 const tmpP = new THREE.Vector3();
 const tmpS = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -198,6 +201,7 @@ export class InstancedLayer {
       if (this.hidden[i] || !wanted(i)) continue;
       const it = this.items[i];
       tmpQ.setFromAxisAngle(UP, it.rot);
+      if (it.up) tmpQ.premultiply(tmpTilt.setFromUnitVectors(UP, tmpP.set(...it.up)));
       tmpS.setScalar(it.scale);
       mesh.setMatrixAt(n++, tmpM.compose(tmpP.set(it.x, it.y, it.z), tmpQ, tmpS));
     }

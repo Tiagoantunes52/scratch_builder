@@ -18,6 +18,8 @@ export interface QualitySettings {
   modelDetail: number;
   /** Share of the grass field that is drawn, 0..1. */
   grassDensity: number;
+  /** Share of the jungle's undergrowth that is drawn, 0..1. */
+  undergrowth: number;
   /** Soft shade where surfaces meet; at half resolution it costs about a third. */
   ambientOcclusion: 'off' | 'half' | 'full';
   /** Glow around bright things. */
@@ -25,10 +27,10 @@ export interface QualitySettings {
 }
 
 export const QUALITY: Record<QualityLevel, QualitySettings> = {
-  low: { maxPixelRatio: 1, renderScale: 0.75, adaptive: true, msaaSamples: 2, shadowMapSize: 1024, shadowDistance: 70, modelDetail: 0.5, grassDensity: 0.25, ambientOcclusion: 'off', bloom: false },
-  medium: { maxPixelRatio: 1.5, renderScale: 1, adaptive: true, msaaSamples: 4, shadowMapSize: 2048, shadowDistance: 130, modelDetail: 0.75, grassDensity: 0.6, ambientOcclusion: 'half', bloom: true },
-  high: { maxPixelRatio: 2, renderScale: 1, adaptive: true, msaaSamples: 4, shadowMapSize: 3072, shadowDistance: 220, modelDetail: 1, grassDensity: 1, ambientOcclusion: 'full', bloom: true },
-  ultra: { maxPixelRatio: 2, renderScale: 1, adaptive: false, msaaSamples: 4, shadowMapSize: 4096, shadowDistance: 280, modelDetail: 1.6, grassDensity: 1, ambientOcclusion: 'full', bloom: true },
+  low: { maxPixelRatio: 1, renderScale: 0.75, adaptive: true, msaaSamples: 2, shadowMapSize: 1024, shadowDistance: 70, modelDetail: 0.5, grassDensity: 0.25, undergrowth: 0.25, ambientOcclusion: 'off', bloom: false },
+  medium: { maxPixelRatio: 1.5, renderScale: 1, adaptive: true, msaaSamples: 4, shadowMapSize: 2048, shadowDistance: 130, modelDetail: 0.75, grassDensity: 0.6, undergrowth: 0.6, ambientOcclusion: 'half', bloom: true },
+  high: { maxPixelRatio: 2, renderScale: 1, adaptive: true, msaaSamples: 4, shadowMapSize: 3072, shadowDistance: 220, modelDetail: 1, grassDensity: 1, undergrowth: 1, ambientOcclusion: 'full', bloom: true },
+  ultra: { maxPixelRatio: 2, renderScale: 1, adaptive: false, msaaSamples: 4, shadowMapSize: 4096, shadowDistance: 280, modelDetail: 1.6, grassDensity: 1, undergrowth: 1, ambientOcclusion: 'full', bloom: true },
 };
 
 export const QUALITY_LEVELS = Object.keys(QUALITY) as QualityLevel[];

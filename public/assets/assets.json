@@ -90,6 +90,35 @@
         "rock"
       ],
       "lods": 1
+    },
+    "fern_patch": {
+      "url": "models/fern_patch.glb",
+      "variants": [
+        "fern_patch"
+      ],
+      "lods": 3
+    },
+    "calathea_patch": {
+      "url": "models/calathea_patch.glb",
+      "variants": [
+        "calathea_patch"
+      ],
+      "lods": 3
+    },
+    "seedling_patch": {
+      "url": "models/seedling_patch.glb",
+      "variants": [
+        "seedling_patch"
+      ],
+      "lods": 3
+    },
+    "sapling_patch": {
+      "url": "models/sapling_patch.glb",
+      "variants": [
+        "sapling_patch_a",
+        "sapling_patch_b"
+      ],
+      "lods": 3
     }
   },
   "textures": {
@@ -344,6 +373,27 @@
       "title": "Rock 07",
       "url": "https://polyhaven.com/a/rock_07",
       "usedFor": "Loose stones, campfire rings, and rocks at the pond, spring and tide pools"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Calathea Orbifolia 01",
+      "url": "https://polyhaven.com/a/calathea_orbifolia_01",
+      "usedFor": "Jungle undergrowth"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Weed Plant 02",
+      "url": "https://polyhaven.com/a/weed_plant_02",
+      "usedFor": "Jungle undergrowth"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Pachira Aquatica 01",
+      "url": "https://polyhaven.com/a/pachira_aquatica_01",
+      "usedFor": "Jungle saplings"
     }
   ],
   "character": {

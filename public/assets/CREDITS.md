@@ -25,6 +25,9 @@ The game shows the same list under Menu → Credits.
 | Forest Leaves 03 |  | Jungle floor | [Poly Haven](https://polyhaven.com/a/forest_leaves_03) | CC0 |
 | Boulder 01 |  | Flint outcrops | [Poly Haven](https://polyhaven.com/a/boulder_01) | CC0 |
 | Rock 07 |  | Loose stones, campfire rings, and rocks at the pond, spring and tide pools | [Poly Haven](https://polyhaven.com/a/rock_07) | CC0 |
+| Calathea Orbifolia 01 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/calathea_orbifolia_01) | CC0 |
+| Weed Plant 02 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/weed_plant_02) | CC0 |
+| Pachira Aquatica 01 |  | Jungle saplings | [Poly Haven](https://polyhaven.com/a/pachira_aquatica_01) | CC0 |
 
 CC0 assets need no attribution; Poly Haven appreciates a link.
 
