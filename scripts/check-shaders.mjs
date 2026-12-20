@@ -69,10 +69,12 @@ try {
     if (Date.now() > deadline) throw new Error('geckodriver did not start');
     await sleep(200);
   }
-  const options = { args: ['-headless', '--width=480', '--height=360'], prefs: { 'webgl.force-enabled': true } };
+  // With CHECK_WINDOW set, Firefox opens a real window (for a virtual display, where that's the only way to get WebGL).
+  const options = { args: [...(process.env.CHECK_WINDOW ? [] : ['-headless']), '--width=480', '--height=360'], prefs: { 'webgl.force-enabled': true } };
   ({ sessionId: session } = await webdriver('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': options } } }));
   const run = (script) => webdriver('POST', `/session/${session}/execute/sync`, { script, args: [] });
 
+  if (!(await run("return !!document.createElement('canvas').getContext('webgl2')"))) throw new Error('this Firefox has no WebGL 2');
   // Small and at low quality to be quick: the shaders are the same.
   await webdriver('POST', `/session/${session}/url`, { url: `${server.resolvedUrls.local[0]}?seed=1234&quality=low&weather=storm` });
   await run(`window.__problems = [];
