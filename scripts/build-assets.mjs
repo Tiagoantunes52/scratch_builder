@@ -93,11 +93,11 @@ const CREDITS = {
     usedFor: 'Cabbage trees',
     changes: 'Converted from FBX, simplified into two levels of detail, textures resized and recompressed.',
   },
-  sand: { ...MEGASCANS, title: 'Thai Rippled Sand', usedFor: 'Beach sand' },
+  sand: { title: 'Ground092A', source: 'ambientCG', url: 'https://ambientcg.com/view?id=Ground092A', licence: 'CC0', usedFor: 'Beach sand' },
   aerialBeach: { ...POLY_HAVEN, title: 'Aerial Beach 01', url: 'https://polyhaven.com/a/aerial_beach_01', usedFor: 'Wet sand and lagoon floor' },
   leafyGrass: { ...POLY_HAVEN, title: 'Leafy Grass', url: 'https://polyhaven.com/a/leafy_grass', usedFor: 'Grassland' },
-  soil: { ...MEGASCANS, title: 'Soil Cracked', usedFor: 'Jungle floor' },
-  rock: { ...MEGASCANS, title: 'Layered Rock Cliff', usedFor: 'Rocky highlands and cliffs' },
+  soil: { ...POLY_HAVEN, title: 'Forest Leaves 03', url: 'https://polyhaven.com/a/forest_leaves_03', usedFor: 'Jungle floor' },
+  rock: { ...POLY_HAVEN, title: 'Cliff Side', url: 'https://polyhaven.com/a/cliff_side', usedFor: 'Rocky highlands and cliffs' },
   quarry: { ...POLY_HAVEN, title: 'Quarry 02 (HDR)', url: 'https://polyhaven.com/a/quarry_02', usedFor: 'Daytime lighting' },
   quartzStone: { ...MEGASCANS, title: 'Historic Gemstone Mineral Quartz Stone Hard 02', usedFor: 'Flint outcrops' },
   beachRock: { ...MEGASCANS, title: 'Beach Rock', usedFor: 'Loose stones, campfire rings, and rocks at the pond, spring and tide pools' },
@@ -354,18 +354,18 @@ const ENVIRONMENT = { name: 'environment', src: 'quarry_02_2k.hdr', width: 1024,
  * DirectX-style map, add `flipGreen: true`.
  */
 const TEXTURES = [
-  // Megascans "Thai Rippled Sand" (2 m scan): dry beach.
-  { name: 'sand_color', credit: CREDITS.sand, src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_B.png', size: 2048 },
-  { name: 'sand_normal', credit: CREDITS.sand, src: 'thai_rippled_sand_tdplebfn_2k_ue_mid/Textures/T_tdplebfn_2K_N.png', size: 2048 },
+  // ambientCG "Ground092A" (wind ripples): dry beach.
+  { name: 'sand_color', credit: CREDITS.sand, src: 'Ground092A_2K-JPG/Ground092A_2K-JPG_Color.jpg', size: 2048 },
+  { name: 'sand_normal', credit: CREDITS.sand, src: 'Ground092A_2K-JPG/Ground092A_2K-JPG_NormalGL.jpg', size: 2048 },
   // Poly Haven "Aerial Beach 01": wet sand and the lagoon floor.
   { name: 'seabed_color', credit: CREDITS.aerialBeach, src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_diff_4k.jpg', size: 1024 },
   { name: 'seabed_normal', credit: CREDITS.aerialBeach, src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_nor_gl_4k.jpg', size: 1024 },
-  // Megascans "Layered Rock Cliff" (2 m scan, strata run left to right): rocky highlands and cliffs.
-  { name: 'rock_color', credit: CREDITS.rock, src: 'layered_rock_cliff_thfkchjs_2k/Layered_Rock_Cliff_thfkchjs_2K_BaseColor.jpg', size: 2048 },
-  { name: 'rock_normal', credit: CREDITS.rock, src: 'layered_rock_cliff_thfkchjs_2k/Layered_Rock_Cliff_thfkchjs_2K_Normal.jpg', size: 1024 },
-  // Megascans "Soil Cracked" (0.9 m scan with small sprouts): jungle floor.
-  { name: 'soil_color', credit: CREDITS.soil, src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_BaseColor.jpg', size: 1024 },
-  { name: 'soil_normal', credit: CREDITS.soil, src: 'soil_cracked_okoro0_2k/Soil_Cracked_okorO0_2K_Normal.jpg', size: 1024 },
+  // Poly Haven "Cliff Side" (1.8 m scan, strata run left to right): rocky highlands and cliffs.
+  { name: 'rock_color', credit: CREDITS.rock, src: 'cliff_side_2k/cliff_side_diff_2k.jpg', size: 2048 },
+  { name: 'rock_normal', credit: CREDITS.rock, src: 'cliff_side_2k/cliff_side_nor_gl_2k.jpg', size: 1024 },
+  // Poly Haven "Forest Leaves 03" (2.3 m scan of leaf litter): jungle floor.
+  { name: 'soil_color', credit: CREDITS.soil, src: 'forest_leaves_03_2k/forest_leaves_03_diff_2k.jpg', size: 1024 },
+  { name: 'soil_normal', credit: CREDITS.soil, src: 'forest_leaves_03_2k/forest_leaves_03_nor_gl_2k.jpg', size: 1024 },
   // Poly Haven "Leafy Grass" (2 m): grassland.
   { name: 'grass_color', credit: CREDITS.leafyGrass, src: 'leafy_grass_2k.gltf/textures/leafy_grass_diff_2k.jpg', size: 1024 },
   { name: 'grass_normal', credit: CREDITS.leafyGrass, src: 'leafy_grass_2k.gltf/textures/leafy_grass_nor_gl_2k.jpg', size: 1024 },

@@ -16,16 +16,16 @@ The game shows the same list under Menu → Credits.
 | Anthurium Botany 01 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/anthurium_botany_01) | CC0 |
 | Cordyline indivisa | Katerina Bondarenko | Cabbage trees | [Fab](https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757) | CC BY |
 | Forest Hut Free Prop | EVOLVE Studio | The hut you build as your first shelter | [Fab](https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f) | Fab Standard License |
-| Thai Rippled Sand |  | Beach sand | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Aerial Beach 01 |  | Wet sand and lagoon floor | [Poly Haven](https://polyhaven.com/a/aerial_beach_01) | CC0 |
-| Layered Rock Cliff |  | Rocky highlands and cliffs | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
-| Soil Cracked |  | Jungle floor | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Leafy Grass |  | Grassland | [Poly Haven](https://polyhaven.com/a/leafy_grass) | CC0 |
 | Quarry 02 (HDR) |  | Daytime lighting | [Poly Haven](https://polyhaven.com/a/quarry_02) | CC0 |
 | Universal Base Characters | Quaternius | The player character (bodies and hair) | [quaternius.com](https://quaternius.com) | CC0 |
 | Universal Animation Library 1 and 2 | Quaternius | Player animations | [quaternius.com](https://quaternius.com) | CC0 |
 | Plant Series – Palm Tree | Luigi Maria di Silvestre (UPWARD / Spazio Silvestre) | Palm trees (fan palms) | [Sketchfab](https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098) | CC BY |
 | Palm Tree Bark |  | Trunks of the fan palms | [Poly Haven](https://polyhaven.com/a/palm_tree_bark) | CC0 |
+| Ground092A |  | Beach sand | [ambientCG](https://ambientcg.com/view?id=Ground092A) | CC0 |
+| Cliff Side |  | Rocky highlands and cliffs | [Poly Haven](https://polyhaven.com/a/cliff_side) | CC0 |
+| Forest Leaves 03 |  | Jungle floor | [Poly Haven](https://polyhaven.com/a/forest_leaves_03) | CC0 |
 
 CC0 assets need no attribution; Poly Haven appreciates a link.
 

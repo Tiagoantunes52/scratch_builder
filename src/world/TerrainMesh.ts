@@ -334,15 +334,15 @@ export function buildTerrainMesh(
           }
         #endif
         #ifdef USE_SOIL_TEX
-          // Cracked soil (0.9 m scan): same two-scale trick. It keeps some
+          // Leaf litter (2.3 m scan): same two-scale trick. It keeps some
           // of its own earthy colour, so the jungle floor reads as soil.
-          vec2 soilUv = vTerrainWorld.xz * 1.1;
-          vec2 soilUv2 = mat2(0.6, -0.8, 0.8, 0.6) * vTerrainWorld.xz * 0.31 + 0.61;
+          vec2 soilUv = vTerrainWorld.xz * 0.45;
+          vec2 soilUv2 = mat2(0.6, -0.8, 0.8, 0.6) * vTerrainWorld.xz * 0.17 + 0.61;
           if (vLayers.z > 0.01) {
             vec3 soil = mix(texture2D(uSoilMap, soilUv).rgb, texture2D(uSoilMap, soilUv2).rgb, 0.45);
             vec3 detail = clamp(soil / uSoilAvg, 0.0, 2.2);
             float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / dot(uSoilAvg, vec3(0.2126, 0.7152, 0.0722));
-            vec3 soilColor = mix(diffuseColor.rgb * detail, soil * lum, 0.75);
+            vec3 soilColor = mix(diffuseColor.rgb * detail, soil * lum, 0.45);
             diffuseColor.rgb = mix(diffuseColor.rgb, soilColor, vLayers.z);
           }
         #endif
@@ -369,11 +369,12 @@ export function buildTerrainMesh(
             vec3 rock = texture2D(uRockMap, rockUvX).rgb * rockBlend.x
               + texture2D(uRockMap, rockUvY).rgb * rockBlend.y
               + texture2D(uRockMap, rockUvZ).rgb * rockBlend.z;
-            // Softer contrast than the raw scan, and some of its own blue-grey
-            // and rust colour, scaled to the palette's brightness.
-            vec3 detail = mix(vec3(1.0), clamp(rock / uRockAvg, 0.0, 2.0), 0.75);
-            float lum = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / dot(uRockAvg, vec3(0.2126, 0.7152, 0.0722));
-            vec3 rockColor = mix(diffuseColor.rgb * detail, rock * lum, 0.4);
+            // The scan is red sandstone: take its light and dark, and only a hint of its rust,
+            // so the volcanic peak stays grey.
+            vec3 detail = rock / uRockAvg;
+            detail = mix(vec3(dot(detail, vec3(0.2126, 0.7152, 0.0722))), detail, 0.35);
+            detail = mix(vec3(1.0), clamp(detail, 0.0, 2.0), 0.85);
+            vec3 rockColor = diffuseColor.rgb * detail;
             diffuseColor.rgb = mix(diffuseColor.rgb, rockColor, vLayers.y);
           }
         #endif
