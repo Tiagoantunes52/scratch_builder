@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { applyPropShader } from '../world/materials';
@@ -23,7 +22,6 @@ export interface AssetManifest {
   models: Record<string, { url: string; variants: string[]; lods: number }>;
   textures: Record<string, { url: string; ktx2Url?: string; average: [number, number, number] }>;
   /** HDR image used for image-based lighting, with where its sun is. */
-  environment?: { url: string; sunAzimuth: number; sunElevation: number } | null;
   /** One entry per asset in use. */
   credits?: AssetCredit[];
   /** The animated player character (see scripts/build-character.mjs). */
@@ -54,13 +52,6 @@ export interface CharacterAssets {
   bodies: Record<string, THREE.Object3D>;
   hair: THREE.Object3D | null;
   clips: THREE.AnimationClip[];
-}
-
-export interface EnvironmentAsset {
-  /** Equirectangular HDR texture (turned into a lighting map per renderer). */
-  texture: THREE.Texture;
-  /** Direction of the photographed sun: atan2(z, x) in radians. */
-  sunAzimuth: number;
 }
 
 export interface ModelBuildOptions {
@@ -113,7 +104,6 @@ export class AssetLibrary {
   private gltfs = new Map<string, GLTF>();
   private textures = new Map<string, THREE.Texture>();
   private materialCache = new Map<string, THREE.Material>();
-  environment: EnvironmentAsset | null = null;
   /** The animated player character, or null (the game then shows a placeholder). */
   character: CharacterAssets | null = null;
 
@@ -178,18 +168,6 @@ export class AssetLibrary {
       }
       jobs.push({ label: 'character hair', run: async () => void (parts.hair = (await gltfLoader.loadAsync(this.baseUrl + ch.hair.url)).scene) });
       jobs.push({ label: 'character animations', run: async () => void (parts.clips = (await gltfLoader.loadAsync(this.baseUrl + ch.anims.url)).animations) });
-    }
-
-    const env = this.manifest.environment;
-    if (env) {
-      jobs.push({
-        label: 'environment',
-        run: async () => {
-          const texture = await new HDRLoader().loadAsync(this.baseUrl + env.url);
-          texture.mapping = THREE.EquirectangularReflectionMapping;
-          this.environment = { texture, sunAzimuth: env.sunAzimuth };
-        },
-      });
     }
 
     let done = 0;

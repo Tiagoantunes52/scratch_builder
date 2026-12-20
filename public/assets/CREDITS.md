@@ -15,7 +15,6 @@ The game shows the same list under Menu → Credits.
 | Cordyline indivisa | Katerina Bondarenko | Cabbage trees | [Fab](https://www.fab.com/listings/8fbf9568-7167-417e-804c-f11ab8d85757) | CC BY |
 | Aerial Beach 01 |  | Wet sand and lagoon floor | [Poly Haven](https://polyhaven.com/a/aerial_beach_01) | CC0 |
 | Leafy Grass |  | Grassland | [Poly Haven](https://polyhaven.com/a/leafy_grass) | CC0 |
-| Quarry 02 (HDR) |  | Daytime lighting | [Poly Haven](https://polyhaven.com/a/quarry_02) | CC0 |
 | Universal Base Characters | Quaternius | The player character (bodies and hair) | [quaternius.com](https://quaternius.com) | CC0 |
 | Universal Animation Library 1 and 2 | Quaternius | Player animations | [quaternius.com](https://quaternius.com) | CC0 |
 | Plant Series – Palm Tree | Luigi Maria di Silvestre (UPWARD / Spazio Silvestre) | Palm trees (fan palms) | [Sketchfab](https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098) | CC BY |
