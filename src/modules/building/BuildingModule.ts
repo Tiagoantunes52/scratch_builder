@@ -17,10 +17,10 @@ import {
 import type { LightSource } from '../../world/LightPool';
 import type { RoofSpot } from '../../world/Rain';
 import { ghostMaterials } from '../../world/materials';
-import { buildPiece, type PieceConfig, type PieceParams } from '../../world/models/pieces';
+import { buildPiece, type PieceBuild, type PieceConfig, type PieceParams } from '../../world/models/pieces';
 import type { Interactable, InteractionOption } from '../interaction/types';
 import { BuildGrid, type Cell } from './BuildGrid';
-import { soakFire } from './fire';
+import { collectRain, soakFire } from './rain';
 import { getPlacementStrategy, type Placement } from './placement';
 
 interface PieceRecord {
@@ -36,6 +36,8 @@ interface PieceRecord {
   outward?: Cell;
   /** A fire the rain has put out. */
   out?: boolean;
+  /** Drinks collected in a rain catcher. */
+  water?: number;
 }
 
 interface LivePiece {
@@ -44,6 +46,7 @@ interface LivePiece {
   object: THREE.Object3D;
   colliders: number[];
   fire?: THREE.Object3D;
+  water?: PieceBuild['water'];
   /** 0..1: how close the rain is to putting this fire out. */
   soaked: number;
   light?: LightSource;
@@ -174,7 +177,8 @@ export class BuildingModule implements GameModule, BuildingService {
     this.ctx.scene.add(build.object);
     const owner = `piece:${record.uid}`;
     const colliders = build.colliders.map((s) => this.world.physics.add(s, owner));
-    const live: LivePiece = { record, def, object: build.object, colliders, fire: build.fire, soaked: 0 };
+    const live: LivePiece = { record, def, object: build.object, colliders, fire: build.fire, water: build.water, soaked: 0 };
+    this.showWater(live);
 
     switch (def.placement) {
       case 'platform':
@@ -256,16 +260,48 @@ export class BuildingModule implements GameModule, BuildingService {
     const out: Interactable[] = [];
     for (const p of this.pieces.values()) {
       const r = p.record;
-      if (p.def.id !== 'campfire' && p.def.id !== 'lean_to') continue;
+      const options = this.optionsFor(p);
+      if (!options) continue;
       if (Math.hypot(r.x - origin.x, r.z - origin.z) > Math.max(radius, STATION_INTERACT_RADIUS) || Math.abs(r.y - origin.y) > 2) continue;
       out.push({
         key: `piece:${r.uid}`,
-        title: p.def.name,
+        title: p.def.rainwater ? `${p.def.name} (${Math.floor(r.water ?? 0)}/${p.def.rainwater.capacity})` : p.def.name,
         position: new THREE.Vector3(r.x, r.y + (p.def.id === 'lean_to' ? 1.2 : 0.3), r.z),
-        options: p.def.id === 'campfire' ? this.campfireOptions(p) : this.leanToOptions(p),
+        options,
       });
     }
     return out;
+  }
+
+  private optionsFor(p: LivePiece): InteractionOption[] | undefined {
+    if (p.def.id === 'campfire') return this.campfireOptions(p);
+    if (p.def.id === 'lean_to') return this.leanToOptions(p);
+    return p.def.rainwater ? [this.drinkOption(p, p.def.rainwater.thirst)] : undefined;
+  }
+
+  private drinkOption(p: LivePiece, thirst: number): InteractionOption {
+    const enough = (p.record.water ?? 0) >= 1;
+    return {
+      label: 'Drink',
+      available: enough,
+      reason: this.isCovered(p.record) ? 'empty, it needs open sky' : 'empty, it fills when it rains',
+      duration: 1.5,
+      anim: 'drink',
+      perform: () => {
+        if ((p.record.water ?? 0) < 1) return;
+        p.record.water = p.record.water! - 1;
+        this.showWater(p);
+        this.needs.apply({ thirst });
+        this.ctx.events.emit('building:action', { buildable: p.def.id, action: 'drink', uid: p.record.uid });
+      },
+    };
+  }
+
+  private showWater(p: LivePiece) {
+    if (!p.water || !p.def.rainwater) return;
+    const full = (p.record.water ?? 0) / p.def.rainwater.capacity;
+    p.water.surface.visible = full > 0.02;
+    p.water.surface.position.y = p.water.bottom + (p.water.top - p.water.bottom) * full;
   }
 
   private relightOption(p: LivePiece): InteractionOption {
@@ -401,7 +437,7 @@ export class BuildingModule implements GameModule, BuildingService {
 
   update(dt: number): void {
     this.t += dt;
-    this.rainOnFires();
+    this.letItRain();
     this.animateFires();
 
     const { input } = this.ctx;
@@ -467,8 +503,8 @@ export class BuildingModule implements GameModule, BuildingService {
     return this.roofs().some((s) => Math.max(Math.abs(s.x - r.x), Math.abs(s.z - r.z)) < s.half && r.y < s.y);
   }
 
-  /** Counts all rain since last time, so a wet night puts fires out while you sleep. */
-  private rainOnFires() {
+  /** Counts all rain since last time, so a wet night puts fires out, and fills basins, while you sleep. */
+  private letItRain() {
     const now = this.time.totalHours;
     const from = this.rainedUntil;
     this.rainedUntil = now;
@@ -476,8 +512,19 @@ export class BuildingModule implements GameModule, BuildingService {
     const { weather } = this;
     let out = 0;
     for (const p of this.pieces.values()) {
-      if (!p.fire || p.record.out || this.isCovered(p.record)) continue;
-      p.soaked = soakFire(p.soaked, from, now, (h) => weather.rainAt(h));
+      const basin = p.def.rainwater;
+      if (!(p.fire && !p.record.out) && !basin) continue;
+      if (this.isCovered(p.record)) continue;
+      const rainAt = (h: number) => weather.rainAt(h);
+      if (basin) {
+        const water = collectRain(p.record.water ?? 0, from, now, rainAt, basin.perHour, basin.capacity);
+        if (water !== p.record.water) {
+          p.record.water = water;
+          this.showWater(p);
+        }
+        continue;
+      }
+      p.soaked = soakFire(p.soaked, from, now, rainAt);
       if (p.soaked < 1) continue;
       p.record.out = true;
       out++;

@@ -19,3 +19,13 @@ export function soakFire(soaked: number, from: number, to: number, rainAt: (hour
   }
   return Math.min(1, soaked);
 }
+
+/** Water (in drinks) in an open basin after the time from `from` to `to`, filling `perHour` in the heaviest rain. */
+export function collectRain(water: number, from: number, to: number, rainAt: (hours: number) => number, perHour: number, capacity: number): number {
+  for (let t = from; t < to && water < capacity; t += STEP_HOURS) {
+    const hours = Math.min(STEP_HOURS, to - t);
+    const rain = rainAt(t + hours / 2);
+    if (rain > DRIZZLE) water += rain * hours * perHour;
+  }
+  return Math.min(capacity, water);
+}

@@ -144,6 +144,8 @@ export interface BuildableDef {
   station?: string;
   /** For fires: what it takes to light it again after the rain put it out. */
   relight?: ItemStack[];
+  /** For basins: holds this many drinks, filling at `perHour` in heavy rain. Each restores `thirst`. */
+  rainwater?: { capacity: number; perHour: number; thirst: number };
 }
 
 export interface ProgressStats {

@@ -32,6 +32,23 @@ export const BUILDABLES: BuildableDef[] = [
     model: 'lean_to',
   },
   {
+    id: 'rain_catcher',
+    name: 'Rain Catcher',
+    icon: '🪣',
+    description: 'Palm leaves that funnel rain into a hollow log. Needs open sky.',
+    cost: [
+      { item: 'palm_log', count: 1 },
+      { item: 'stick', count: 3 },
+      { item: 'palm_frond', count: 4 },
+      { item: 'cordage', count: 2 },
+    ],
+    placement: 'free',
+    model: 'rain_catcher',
+    // About a game hour and a half of heavy rain fills it.
+    rainwater: { capacity: 5, perHour: 3.5, thirst: 30 },
+    requires: 'first_shelter',
+  },
+  {
     id: 'platform',
     name: 'Stilt Platform',
     icon: '🟫',
