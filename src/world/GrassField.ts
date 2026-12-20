@@ -34,6 +34,8 @@ export interface ClearedSpot {
   x: number;
   z: number;
   radius: number;
+  /** Only bigger plants are gone, as under a raised floor. */
+  keepGrass?: boolean;
 }
 
 /** Grass grows sparser on the shaded jungle floor. */
@@ -238,7 +240,7 @@ export class GrassField {
   /** Centre the grass ahead of the camera: what's behind it would be wasted. */
   update(camera: THREE.Camera, cleared: Iterable<ClearedSpot> = []): void {
     const { x, z } = camera.position;
-    const nearest = [...cleared].sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+    const nearest = [...cleared].filter((c) => !c.keepGrass).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
     this.cleared.forEach((v, i) => (nearest[i] ? v.set(nearest[i].x, nearest[i].z, nearest[i].radius) : v.set(0, 0, 0)));
     camera.getWorldDirection(this.forward).setY(0);
     if (this.forward.lengthSq() > 1e-6) this.forward.normalize();

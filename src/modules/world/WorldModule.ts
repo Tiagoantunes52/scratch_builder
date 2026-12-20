@@ -27,7 +27,12 @@ const DECOR: Record<DecorKind, { sway: number; drawDistance: number; chunkSize?:
   // Around the pond (see placePondDecor); shrubs in the jungle too.
   reed: { sway: 1.6, drawDistance: 70, fallback: 'grass' },
   shrub: { sway: 0.5, drawDistance: 150, chunkSize: 32, shadow: true, fallback: 'bush' },
+  // Patches of plants; bigger chunks, since there are so many of them.
+  undergrowth: { sway: 0.8, drawDistance: 240, chunkSize: 40, fallback: 'fern' },
 };
+
+/** Whether clearing a spot removes this plant. Patches are wide, so they go a little sooner. */
+const covers = (s: ClearedSpot, d: DecorPlacement) => Math.hypot(d.x - s.x, d.z - s.z) < s.radius + (d.kind === 'undergrowth' ? 1.1 : 0.3);
 
 /** Generates the island and owns terrain, water, sky, lighting and physics. */
 export class WorldModule implements GameModule, WorldService {
@@ -44,6 +49,8 @@ export class WorldModule implements GameModule, WorldService {
   private ocean!: WaterUniforms;
   private pool!: WaterUniforms;
   private decor: Array<{ layer: InstancedLayer; items: DecorPlacement[] }> = [];
+  /** Share of the undergrowth that is drawn (graphics quality). */
+  private undergrowth = 1;
   private readonly cleared = new Set<ClearedSpot>();
   private coastRocks: InstancedLayer | null = null;
   private elapsed = 0;
@@ -103,6 +110,8 @@ export class WorldModule implements GameModule, WorldService {
       this.rig.setShadowQuality(q.shadowMapSize, q.shadowDistance);
       this.grass.setDensity(q.grassDensity);
       modelDetail.scale = q.modelDetail;
+      this.undergrowth = q.undergrowth;
+      for (const { layer, items } of this.decor) if (items[0]?.kind === 'undergrowth') items.forEach((d, i) => layer.setVisible(i, this.shows(d, i, items.length)));
     });
     this.lights = new LightPool(scene, 4);
     const assets = ctx.services.tryGet(Tokens.assets);
@@ -222,7 +231,7 @@ export class WorldModule implements GameModule, WorldService {
       const cfg = DECOR[g.kind];
       const modelKey = hasModel(key) ? key : g.kind;
       const model = getModel(modelKey, cfg.sway, cfg.fallback);
-      const items = g.list.map((d) => ({ x: d.x, y: d.y - 0.02, z: d.z, rot: d.rot, scale: d.scale }));
+      const items = g.list.map((d) => ({ x: d.x, y: d.y - 0.02, z: d.z, rot: d.rot, scale: d.scale, up: d.up }));
       const layer = new InstancedLayer(model, items, {
         drawDistance: cfg.drawDistance,
         chunkSize: cfg.chunkSize,
@@ -235,8 +244,8 @@ export class WorldModule implements GameModule, WorldService {
     }
   }
 
-  clearGround(x: number, z: number, radius: number): () => void {
-    const spot = { x, z, radius };
+  clearGround(x: number, z: number, radius: number, keepGrass = false): () => void {
+    const spot = { x, z, radius, keepGrass };
     this.cleared.add(spot);
     this.updatePlants(spot);
     return () => {
@@ -255,12 +264,16 @@ export class WorldModule implements GameModule, WorldService {
 
   /** Show or hide the small plants in and around a spot that was cleared or released. */
   private updatePlants(changed: ClearedSpot) {
-    const inside = (s: ClearedSpot, d: DecorPlacement) => Math.hypot(d.x - s.x, d.z - s.z) < s.radius + 0.3;
     for (const { layer, items } of this.decor) {
       items.forEach((d, i) => {
-        if (inside(changed, d)) layer.setVisible(i, ![...this.cleared].some((s) => inside(s, d)));
+        if (covers(changed, d)) layer.setVisible(i, this.shows(d, i, items.length));
       });
     }
+  }
+
+  private shows(d: DecorPlacement, index: number, count: number): boolean {
+    if (d.kind === 'undergrowth' && index >= count * this.undergrowth) return false;
+    return ![...this.cleared].some((s) => covers(s, d));
   }
 
   waterLevel(): number {

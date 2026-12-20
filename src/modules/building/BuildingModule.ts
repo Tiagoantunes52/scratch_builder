@@ -190,12 +190,14 @@ export class BuildingModule implements GameModule, BuildingService {
     switch (def.placement) {
       case 'platform':
         this.grid.addPlatform(record.cell![0], record.cell![1], { uid: record.uid, top: record.y });
+        live.unclear = this.world.clearGround(record.x, record.z, 1.7, true);
         break;
       case 'edge':
         this.grid.addEdge(record.edge!, { uid: record.uid, kind: 'wall' });
         break;
       case 'ramp':
         this.grid.addEdge(record.edge!, { uid: record.uid, kind: 'ramp', outward: record.outward });
+        live.unclear = this.world.clearGround(record.x, record.z, 1.2, true);
         break;
       case 'roof':
         this.grid.addRoof(record.cell![0], record.cell![1], record.uid);

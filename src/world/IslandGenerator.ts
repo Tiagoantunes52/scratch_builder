@@ -13,7 +13,7 @@ export interface NodePlacement {
   scale: number;
 }
 
-export type DecorKind = 'fern' | 'flower' | 'shell' | 'pebble' | 'anthurium' | 'reed' | 'shrub';
+export type DecorKind = 'fern' | 'flower' | 'shell' | 'pebble' | 'anthurium' | 'reed' | 'shrub' | 'undergrowth';
 
 export interface DecorPlacement {
   kind: DecorKind;
@@ -24,6 +24,8 @@ export interface DecorPlacement {
   z: number;
   rot: number;
   scale: number;
+  /** The ground's normal, for things wide enough to need to lie along a slope. */
+  up?: [number, number, number];
 }
 
 export interface IslandData {
@@ -133,6 +135,9 @@ export function generateIsland(seed: number, nodeDefs: NodeDef[], opts: IslandOp
   const decor = placeDecor(hf, sub('decor'), spring);
   // Own random stream, after everything else: adding these moved nothing.
   const coastRocks = placeCoastRocks(hf, sub('coastRocks'), spawn, nodes);
+  // Its own stream again. Only visual, and it keeps away from what can be picked up.
+  const small = new Set(nodeDefs.filter((d) => !d.collider).map((d) => d.id));
+  decor.push(...placeUndergrowth(hf, sub('undergrowth'), nodes.filter((n) => small.has(n.type)), spring, spawn));
 
   return { seed, heightfield: hf, spawn, spring, peak, nodes, decor, coastRocks };
 }
@@ -397,6 +402,64 @@ function placeDecor(hf: HeightField, rng: Rng, spring: { x: number; z: number; r
     }
   }
   placePondDecor(hf, rng, spring, out);
+  return out;
+}
+
+/** Kinds of undergrowth (see `undergrowth#…` in assets/bindings.ts) and how common each is. */
+const UNDERGROWTH = [0.3, 0.2, 0.26, 0.13, 0.11];
+/** Distance between patches, in metres: they're about 2.5 m across, so they just touch. */
+const UNDERGROWTH_STEP = 2.15;
+
+/**
+ * Patches of small plants covering the jungle floor, with clearings to walk
+ * through, thinning out into the grass. `keepClear` are things to pick up:
+ * they must stay easy to find.
+ */
+export function placeUndergrowth(
+  hf: HeightField,
+  rng: Rng,
+  keepClear: Array<{ x: number; z: number }>,
+  spring: { x: number; z: number; radius: number },
+  spawn: { x: number; z: number },
+): DecorPlacement[] {
+  const out: DecorPlacement[] = [];
+  const clearings = createNoise2D(rng);
+  const kinds = createNoise2D(rng);
+  const taken = new Set<string>();
+  const cell = (v: number) => Math.round(v / 1.5);
+  for (const n of keepClear) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) taken.add(`${cell(n.x) + i},${cell(n.z) + j}`);
+  const extent = hf.half - 6;
+  for (let gz = -extent; gz < extent; gz += UNDERGROWTH_STEP) {
+    for (let gx = -extent; gx < extent; gx += UNDERGROWTH_STEP) {
+      // Use up the same random numbers whatever the spot, so one change doesn't move everything after it.
+      const r = [rng(), rng(), rng(), rng(), rng(), rng()];
+      const x = gx + (r[0] - 0.5) * 1.5;
+      const z = gz + (r[1] - 0.5) * 1.5;
+      const biome = hf.biomeAt(x, z);
+      if (biome !== 'jungle' && biome !== 'grass') continue;
+      const thick = clearings(x * 0.045, z * 0.045) * 0.7 + clearings(x * 0.14 + 40, z * 0.14) * 0.3;
+      if (biome === 'jungle' ? thick < -0.22 : thick < 0.5) continue;
+      const slope = hf.slopeAt(x, z);
+      if (slope > 0.75 || hf.heightAt(x, z) < 1) continue;
+      if (taken.has(`${cell(x)},${cell(z)}`)) continue;
+      if (Math.hypot(x - spring.x, z - spring.z) < spring.radius + 4) continue;
+      if (Math.hypot(x - spawn.x, z - spawn.z) < 14) continue;
+      // Neighbours tend to be of one kind.
+      let pick = (r[2] * 0.55 + (kinds(x * 0.08, z * 0.08) * 0.5 + 0.5) * 0.45) * 0.999;
+      let variant = 0;
+      while (variant < UNDERGROWTH.length - 1 && (pick -= UNDERGROWTH[variant]) > 0) variant++;
+      const e = 1;
+      const dx = (hf.heightAt(x + e, z) - hf.heightAt(x - e, z)) / 2;
+      const dz = (hf.heightAt(x, z + e) - hf.heightAt(x, z - e)) / 2;
+      const len = Math.hypot(dx, 1, dz);
+      out.push({ kind: 'undergrowth', variant, x, y: hf.heightAt(x, z), z, rot: r[3] * Math.PI * 2, scale: 0.75 + r[4] * 0.5, up: [-dx / len, 1 / len, -dz / len] });
+    }
+  }
+  // Any first part of the list is spread evenly over the island, so drawing fewer just thins it out.
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
   return out;
 }
 
