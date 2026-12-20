@@ -151,9 +151,9 @@ export interface CraftingService {
 }
 
 export interface BuildingService {
-  /** Stations (e.g. "campfire") within `radius` of a point. */
+  /** Working stations (a fire has to burn) within `radius` of a point. */
   stationsNear(pos: THREE.Vector3, radius: number): Set<string>;
-  /** Metres to the nearest station of a kind; Infinity when there is none. */
+  /** Metres to the nearest working station of a kind; Infinity when there is none. */
   distanceToStation(station: string, pos: THREE.Vector3): number;
   /** Everything that keeps rain out. */
   roofs(): RoofSpot[];
@@ -180,6 +180,8 @@ export interface WeatherService {
   readonly clouds: number;
   readonly rain: number;
   readonly storm: number;
+  /** Rain (0..1) at any game time, e.g. to catch up after sleeping. */
+  rainAt(totalHours: number): number;
   /** How soaked the ground is. */
   readonly wetness: number;
   /** Brightness of lightning right now. */

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { ItemStack } from '../../content/types';
 import type { PlayerAnim } from '../../services';
 
 export interface InteractionOption {
@@ -7,6 +8,8 @@ export interface InteractionOption {
   available: boolean;
   /** Why it isn't available, e.g. "needs Stone Axe". */
   reason?: string;
+  /** Items it uses up, shown next to the label. */
+  cost?: ItemStack[];
   /** Seconds of work before `perform` runs (0 = instant). */
   duration: number;
   anim?: PlayerAnim;

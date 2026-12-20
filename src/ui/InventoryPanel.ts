@@ -78,7 +78,7 @@ export class InventoryPanel implements UIPanel {
           return h('span', { class: `input ${have >= s.count ? 'ok' : 'missing'}`, title: d.name }, icon(d.icon, d.iconFilter, 'icon small'), `${have}/${s.count}`);
         }),
       );
-      const note = check.needsStation ? `Needs a ${check.needsStation} nearby` : check.noRoom ? 'Bag is full' : '';
+      const note = check.needsStation ? `Needs a burning ${check.needsStation} nearby` : check.noRoom ? 'Bag is full' : '';
       this.recipes.append(
         h(
           'div',

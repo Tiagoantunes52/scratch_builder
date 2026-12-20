@@ -84,6 +84,7 @@ export class Content {
     }
     for (const b of this.buildables.all()) {
       b.cost.forEach((s) => checkStack(`buildable ${b.id} cost`, s));
+      b.relight?.forEach((s) => checkStack(`buildable ${b.id} relight`, s));
       checkMilestone(`buildable ${b.id}`, b.requires);
     }
     this.startingItems.forEach((s) => checkStack('starting items', s));
