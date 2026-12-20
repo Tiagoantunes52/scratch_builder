@@ -28,6 +28,8 @@ Other scripts:
 | `npm run assets`    | Rebuild web-ready art from `assets-src/` (see Asset pipeline) |
 | `npm run media`     | Rebuild the sounds and star map (see Sound) |
 
+GitHub runs the types, tests, build and shader check on every pull request (`.github/workflows/checks.yml`).
+
 Useful URL options while developing:
 
 - `?seed=1234`: start a fresh island with a specific seed (the same seed always gives the same island)
