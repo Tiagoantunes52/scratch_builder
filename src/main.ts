@@ -67,7 +67,28 @@ function loadAssets(renderer: THREE.WebGLRenderer): Promise<AssetLibrary> {
   return assetsReady;
 }
 
-async function startGame(save: SaveData | null, seed: number) {
+function showError(err: unknown) {
+  console.error(err);
+  app.replaceChildren(
+    h(
+      'div',
+      { class: 'start-screen' },
+      h(
+        'div',
+        { class: 'start-card' },
+        h('h1', null, 'Something went wrong'),
+        h('p', { class: 'muted' }, 'The game could not start. It needs WebGL 2: try another browser, or turn on hardware acceleration in its settings.'),
+        h('pre', { class: 'error-box' }, String(err)),
+      ),
+    ),
+  );
+}
+
+function startGame(save: SaveData | null, seed: number): Promise<void> {
+  return loadAndStart(save, seed).catch(showError);
+}
+
+async function loadAndStart(save: SaveData | null, seed: number) {
   const label = h('div', null, 'Washing ashore…');
   const fill = h('div', { class: 'loading-fill' });
   app.replaceChildren(h('div', { class: 'loading' }, h('div', { class: 'loading-box' }, label, h('div', { class: 'loading-bar' }, fill))));
@@ -110,14 +131,7 @@ async function startGame(save: SaveData | null, seed: number) {
       game.start();
       if (!save) game.saveNow();
     } catch (err) {
-      console.error(err);
-      app.replaceChildren(
-        h(
-          'div',
-          { class: 'start-screen' },
-          h('div', { class: 'start-card' }, h('h1', null, 'Something went wrong'), h('p', { class: 'muted' }, 'The game could not start. Your browser may not support WebGL 2.'), h('pre', { class: 'error-box' }, String(err))),
-        ),
-      );
+      showError(err);
     }
   }, 30);
 }
