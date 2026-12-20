@@ -36,13 +36,28 @@ declare global {
 
 let assetsReady: Promise<AssetLibrary> | null = null;
 let physicsReady: Promise<void> | null = null;
+/** Made early, so the art can load behind the start screen. The first game takes it over. */
+let earlyRenderer: THREE.WebGLRenderer | null = null;
+
+type Progress = (text: string, fraction: number) => void;
+let progress: { text: string; fraction: number } = { text: 'Loading island art…', fraction: 0 };
+let onProgress: Progress | null = null;
+
+/** Report loading progress to one listener at a time, starting with where it is now. */
+function watchProgress(listener: Progress) {
+  onProgress = listener;
+  listener(progress.text, progress.fraction);
+}
 
 /** Load the art once; every island after that reuses it. */
-function loadAssets(renderer: THREE.WebGLRenderer, onProgress: (text: string, fraction: number) => void): Promise<AssetLibrary> {
+function loadAssets(renderer: THREE.WebGLRenderer): Promise<AssetLibrary> {
   if (!assetsReady) {
     const lib = new AssetLibrary();
     assetsReady = lib
-      .load((done, total) => onProgress(total ? `Loading island art… ${done}/${total}` : 'Loading island art…', total ? done / total : 0), renderer)
+      .load((done, total) => {
+        progress = { text: total ? `Loading island art… ${done}/${total}` : 'Loading island art…', fraction: total ? done / total : 0 };
+        onProgress?.(progress.text, progress.fraction);
+      }, renderer)
       .then(() => {
         const bound = applyAssetBindings(lib);
         if (bound.length) console.info(`[assets] using real models for: ${bound.join(', ')}`);
@@ -52,21 +67,41 @@ function loadAssets(renderer: THREE.WebGLRenderer, onProgress: (text: string, fr
   return assetsReady;
 }
 
-async function startGame(save: SaveData | null, seed: number) {
+function showError(err: unknown) {
+  console.error(err);
+  app.replaceChildren(
+    h(
+      'div',
+      { class: 'start-screen' },
+      h(
+        'div',
+        { class: 'start-card' },
+        h('h1', null, 'Something went wrong'),
+        h('p', { class: 'muted' }, 'The game could not start. It needs WebGL 2: try another browser, or turn on hardware acceleration in its settings.'),
+        h('pre', { class: 'error-box' }, String(err)),
+      ),
+    ),
+  );
+}
+
+function startGame(save: SaveData | null, seed: number): Promise<void> {
+  return loadAndStart(save, seed).catch(showError);
+}
+
+async function loadAndStart(save: SaveData | null, seed: number) {
   const label = h('div', null, 'Washing ashore…');
   const fill = h('div', { class: 'loading-fill' });
   app.replaceChildren(h('div', { class: 'loading' }, h('div', { class: 'loading-box' }, label, h('div', { class: 'loading-bar' }, fill))));
-  // Create the renderer before loading assets: KTX2Loader needs its GPU capabilities.
-  const renderer = new THREE.WebGLRenderer(RENDERER_OPTIONS);
+  // The renderer comes before the assets: KTX2Loader needs its GPU capabilities.
+  const renderer = earlyRenderer ?? new THREE.WebGLRenderer(RENDERER_OPTIONS);
+  earlyRenderer = null;
   // The physics engine (WebAssembly) and the art load side by side.
   physicsReady ??= initPhysics();
-  const [assets] = await Promise.all([
-    loadAssets(renderer, (text, f) => {
-      label.textContent = text;
-      fill.style.width = `${Math.round(f * 100)}%`;
-    }),
-    physicsReady,
-  ]);
+  watchProgress((text, f) => {
+    label.textContent = text;
+    fill.style.width = `${Math.round(f * 100)}%`;
+  });
+  const [assets] = await Promise.all([loadAssets(renderer), physicsReady]);
   label.textContent = 'Washing ashore…';
   fill.style.width = '100%';
   // Let the loading text paint before the (short) island generation.
@@ -96,14 +131,7 @@ async function startGame(save: SaveData | null, seed: number) {
       game.start();
       if (!save) game.saveNow();
     } catch (err) {
-      console.error(err);
-      app.replaceChildren(
-        h(
-          'div',
-          { class: 'start-screen' },
-          h('div', { class: 'start-card' }, h('h1', null, 'Something went wrong'), h('p', { class: 'muted' }, 'The game could not start. Your browser may not support WebGL 2.'), h('pre', { class: 'error-box' }, String(err))),
-        ),
-      );
+      showError(err);
     }
   }, 30);
 }
@@ -114,6 +142,8 @@ function showStartScreen() {
     saves.clear();
     void startGame(null, Number(params.get('seed')) || randomSeed());
   };
+  const loading = h('p', { class: 'muted small', 'aria-live': 'off' });
+  watchProgress((text, f) => (loading.textContent = f < 1 ? text : 'Ready to play'));
   const buttons = h(
     'div',
     { class: 'menu-buttons' },
@@ -131,6 +161,7 @@ function showStartScreen() {
         h('h1', null, '🌴 Scratch Builder'),
         h('p', { class: 'tagline' }, 'Wash ashore with almost nothing. Gather, craft and build a homestead on a tropical island.'),
         buttons,
+        loading,
         h('h3', { class: 'muted small' }, 'Controls'),
         controlsTable(),
       ),
@@ -152,4 +183,12 @@ if (params.has('seed')) {
   void startGame(s, s.seed);
 } else {
   showStartScreen();
+  // Load the art while the player reads the start screen.
+  try {
+    earlyRenderer = new THREE.WebGLRenderer(RENDERER_OPTIONS);
+    void loadAssets(earlyRenderer);
+  } catch (err) {
+    // No WebGL: starting the game reports it.
+    console.warn(err);
+  }
 }
