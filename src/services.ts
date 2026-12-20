@@ -182,6 +182,8 @@ export interface WeatherService {
   readonly storm: number;
   /** Rain (0..1) at any game time, e.g. to catch up after sleeping. */
   rainAt(totalHours: number): number;
+  /** Storm strength (0..1) at any game time. */
+  stormAt(totalHours: number): number;
   /** How soaked the ground is. */
   readonly wetness: number;
   /** Brightness of lightning right now. */

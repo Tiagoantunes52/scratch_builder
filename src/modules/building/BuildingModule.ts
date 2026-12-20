@@ -17,10 +17,10 @@ import {
 import type { LightSource } from '../../world/LightPool';
 import type { RoofSpot } from '../../world/Rain';
 import { ghostMaterials } from '../../world/materials';
-import { buildPiece, type PieceBuild, type PieceConfig, type PieceParams } from '../../world/models/pieces';
+import { buildPiece, type PieceBuild, type PieceConfig, type PieceParams, WORN_OUT } from '../../world/models/pieces';
 import type { Interactable, InteractionOption } from '../interaction/types';
 import { BuildGrid, type Cell } from './BuildGrid';
-import { collectRain, soakFire } from './rain';
+import { collectRain, repairCost, soakFire, wearThatch } from './rain';
 import { getPlacementStrategy, type Placement } from './placement';
 
 interface PieceRecord {
@@ -38,6 +38,8 @@ interface PieceRecord {
   out?: boolean;
   /** Drinks collected in a rain catcher. */
   water?: number;
+  /** 0..1: how much storms have worn the thatch. */
+  wear?: number;
 }
 
 interface LivePiece {
@@ -62,6 +64,10 @@ interface BuildingSave {
 }
 
 const STATION_INTERACT_RADIUS = 2.8;
+/** Thatch less worn than this isn't worth repairing yet. */
+const REPAIR_FROM = 0.2;
+
+const wornStage = (r: PieceRecord) => Math.floor((r.wear ?? 0) * WORN_OUT);
 
 /**
  * Build mode (ghost preview, snapping, placing, deconstructing) and every
@@ -155,6 +161,7 @@ export class BuildingModule implements GameModule, BuildingService {
   roofs(): RoofSpot[] {
     const out: RoofSpot[] = [];
     for (const { def, record: r } of this.pieces.values()) {
+      if ((r.wear ?? 0) >= 1) continue; // blown apart
       if (def.placement === 'roof') out.push({ x: r.x, y: r.y + 0.6, z: r.z, half: this.pieceCfg.cellSize / 2 + 0.3 });
       else if (def.id === 'lean_to') out.push({ x: r.x, y: r.y + 1.5, z: r.z, half: 1.4 });
     }
@@ -173,8 +180,7 @@ export class BuildingModule implements GameModule, BuildingService {
 
   private spawn(record: PieceRecord): LivePiece {
     const def = this.ctx.content.buildables.get(record.def);
-    const build = buildPiece(def.model, record, this.pieceCfg);
-    this.ctx.scene.add(build.object);
+    const build = this.buildObject(record);
     const owner = `piece:${record.uid}`;
     const colliders = build.colliders.map((s) => this.world.physics.add(s, owner));
     const live: LivePiece = { record, def, object: build.object, colliders, fire: build.fire, water: build.water, soaked: 0 };
@@ -210,6 +216,29 @@ export class BuildingModule implements GameModule, BuildingService {
     return live;
   }
 
+  /** Builds a piece's model the way it looks now, and adds it to the scene. */
+  private buildObject(record: PieceRecord): PieceBuild {
+    const def = this.ctx.content.buildables.get(record.def);
+    const build = buildPiece(def.model, { ...record, params: { ...record.params, worn: wornStage(record) } }, this.pieceCfg);
+    this.ctx.scene.add(build.object);
+    return build;
+  }
+
+  private removeObject(object: THREE.Object3D) {
+    this.ctx.scene.remove(object);
+    object.traverse((o) => {
+      if (o instanceof THREE.Mesh && !o.geometry.userData.shared) o.geometry.dispose();
+    });
+  }
+
+  private setWear(p: LivePiece, wear: number) {
+    const before = wornStage(p.record);
+    p.record.wear = wear;
+    if (wornStage(p.record) === before) return;
+    this.removeObject(p.object);
+    p.object = this.buildObject(p.record).object;
+  }
+
   private place(def: BuildableDef, pl: Placement) {
     if (!this.inventory.takeAll(def.cost)) return;
     const record: PieceRecord = {
@@ -236,10 +265,7 @@ export class BuildingModule implements GameModule, BuildingService {
     if (live.def.placement === 'platform' && live.record.cell) {
       for (const dep of this.grid.dependentsOfPlatform(live.record.cell[0], live.record.cell[1])) this.deconstruct(dep);
     }
-    this.ctx.scene.remove(live.object);
-    live.object.traverse((o) => {
-      if (o instanceof THREE.Mesh && !o.geometry.userData.shared) o.geometry.dispose();
-    });
+    this.removeObject(live.object);
     live.colliders.forEach((id) => this.world.physics.remove(id));
     live.unlight?.();
     live.unclear?.();
@@ -262,11 +288,11 @@ export class BuildingModule implements GameModule, BuildingService {
       const r = p.record;
       const options = this.optionsFor(p);
       if (!options) continue;
-      if (Math.hypot(r.x - origin.x, r.z - origin.z) > Math.max(radius, STATION_INTERACT_RADIUS) || Math.abs(r.y - origin.y) > 2) continue;
+      if (Math.hypot(r.x - origin.x, r.z - origin.z) > Math.max(radius, STATION_INTERACT_RADIUS) || Math.abs(r.y - origin.y) > (p.def.placement === 'roof' ? 3 : 2)) continue;
       out.push({
         key: `piece:${r.uid}`,
-        title: p.def.rainwater ? `${p.def.name} (${Math.floor(r.water ?? 0)}/${p.def.rainwater.capacity})` : p.def.name,
-        position: new THREE.Vector3(r.x, r.y + (p.def.id === 'lean_to' ? 1.2 : 0.3), r.z),
+        title: this.titleOf(p),
+        position: new THREE.Vector3(r.x, r.y + (p.def.id === 'lean_to' ? 1.2 : p.def.placement === 'roof' ? -1 : 0.3), r.z),
         options,
       });
     }
@@ -276,7 +302,37 @@ export class BuildingModule implements GameModule, BuildingService {
   private optionsFor(p: LivePiece): InteractionOption[] | undefined {
     if (p.def.id === 'campfire') return this.campfireOptions(p);
     if (p.def.id === 'lean_to') return this.leanToOptions(p);
-    return p.def.rainwater ? [this.drinkOption(p, p.def.rainwater.thirst)] : undefined;
+    if (p.def.rainwater) return [this.drinkOption(p, p.def.rainwater.thirst)];
+    return this.isWorn(p) ? [this.repairOption(p)] : undefined;
+  }
+
+  private titleOf({ def, record }: LivePiece): string {
+    if (def.rainwater) return `${def.name} (${Math.floor(record.water ?? 0)}/${def.rainwater.capacity})`;
+    const wear = record.wear ?? 0;
+    if (wear >= 1) return `${def.name} (blown apart)`;
+    return wear >= REPAIR_FROM ? `${def.name} (${Math.round(wear * 100)}% worn)` : def.name;
+  }
+
+  private isWorn(p: LivePiece): boolean {
+    return !!p.def.repair && (p.record.wear ?? 0) >= REPAIR_FROM;
+  }
+
+  private repairOption(p: LivePiece): InteractionOption {
+    const cost = repairCost(p.def.repair ?? [], p.record.wear ?? 0);
+    const enough = this.inventory.hasAll(cost);
+    return {
+      label: 'Repair',
+      cost,
+      available: enough,
+      reason: enough ? undefined : 'not enough materials',
+      duration: 3,
+      anim: 'gather',
+      perform: () => {
+        if (!this.inventory.takeAll(cost)) return;
+        this.setWear(p, 0);
+        this.ctx.events.emit('building:action', { buildable: p.def.id, action: 'repair', uid: p.record.uid });
+      },
+    };
   }
 
   private drinkOption(p: LivePiece, thirst: number): InteractionOption {
@@ -344,25 +400,23 @@ export class BuildingModule implements GameModule, BuildingService {
   private leanToOptions(p: LivePiece): InteractionOption[] {
     const { sleepFromHour, wakeHour } = this.ctx.config.time;
     const h = this.time.hours;
-    const canSleep = h >= sleepFromHour || h < wakeHour - 1;
-    return [
-      {
-        label: 'Sleep',
-        available: canSleep,
-        reason: `you can sleep after ${sleepFromHour}:00`,
-        duration: 0,
-        perform: () => this.sleep(p),
+    const sleep: InteractionOption = {
+      label: 'Sleep',
+      available: h >= sleepFromHour || h < wakeHour - 1,
+      reason: `you can sleep after ${sleepFromHour}:00`,
+      duration: 0,
+      perform: () => this.sleep(p),
+    };
+    const makeHome: InteractionOption = {
+      label: 'Make this home',
+      available: true,
+      duration: 0,
+      perform: () => {
+        this.player.setRespawn(p.record.x, p.record.z);
+        this.ui.toast('This lean-to is now your home. You will wake up here.', 'good');
       },
-      {
-        label: 'Make this home',
-        available: true,
-        duration: 0,
-        perform: () => {
-          this.player.setRespawn(p.record.x, p.record.z);
-          this.ui.toast('This lean-to is now your home. You will wake up here.', 'good');
-        },
-      },
-    ];
+    };
+    return [sleep, this.isWorn(p) ? this.repairOption(p) : makeHome];
   }
 
   private sleep(p: LivePiece) {
@@ -437,7 +491,7 @@ export class BuildingModule implements GameModule, BuildingService {
 
   update(dt: number): void {
     this.t += dt;
-    this.letItRain();
+    this.applyWeather();
     this.animateFires();
 
     const { input } = this.ctx;
@@ -503,15 +557,21 @@ export class BuildingModule implements GameModule, BuildingService {
     return this.roofs().some((s) => Math.max(Math.abs(s.x - r.x), Math.abs(s.z - r.z)) < s.half && r.y < s.y);
   }
 
-  /** Counts all rain since last time, so a wet night puts fires out, and fills basins, while you sleep. */
-  private letItRain() {
+  /** Counts all rain and storms since last time, so the weather also does its work while you sleep. */
+  private applyWeather() {
     const now = this.time.totalHours;
     const from = this.rainedUntil;
     this.rainedUntil = now;
     if (!this.weather || now <= from) return;
     const { weather } = this;
     let out = 0;
+    let worst = 0; // most worn stage any thatch has just reached
     for (const p of this.pieces.values()) {
+      if (p.def.repair) {
+        const before = wornStage(p.record);
+        this.setWear(p, wearThatch(p.record.wear ?? 0, from, now, (h) => weather.stormAt(h)));
+        worst = Math.max(worst, wornStage(p.record) > before ? wornStage(p.record) : 0);
+      }
       const basin = p.def.rainwater;
       if (!(p.fire && !p.record.out) && !basin) continue;
       if (this.isCovered(p.record)) continue;
@@ -531,6 +591,8 @@ export class BuildingModule implements GameModule, BuildingService {
       this.ctx.events.emit('building:fireOut', { uid: p.record.uid });
     }
     if (out) this.ui.toast(out > 1 ? 'The rain put out your campfires.' : 'The rain put out your campfire.', 'warn');
+    if (worst === WORN_OUT) this.ui.toast('A storm has blown your thatch apart. It no longer keeps the rain out.', 'warn');
+    else if (worst) this.ui.toast('The storm is tearing at your thatch. Palm fronds will fix it.', 'warn');
   }
 
   private animateFires() {

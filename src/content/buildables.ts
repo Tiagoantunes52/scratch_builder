@@ -30,6 +30,7 @@ export const BUILDABLES: BuildableDef[] = [
     ],
     placement: 'free',
     model: 'lean_to',
+    repair: [{ item: 'palm_frond', count: 4 }],
   },
   {
     id: 'rain_catcher',
@@ -92,7 +93,7 @@ export const BUILDABLES: BuildableDef[] = [
     id: 'roof',
     name: 'Thatch Roof',
     icon: '🛖',
-    description: 'Covers one platform tile.',
+    description: 'Covers one platform tile. Storms wear it down; repair it with palm fronds.',
     cost: [
       { item: 'palm_frond', count: 8 },
       { item: 'stick', count: 3 },
@@ -100,6 +101,7 @@ export const BUILDABLES: BuildableDef[] = [
     ],
     placement: 'roof',
     model: 'roof',
+    repair: [{ item: 'palm_frond', count: 6 }],
     requires: 'first_shelter',
   },
   {
