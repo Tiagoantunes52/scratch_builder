@@ -23,9 +23,9 @@ export interface InstanceSpec {
 }
 
 export interface LayerOptions {
-  /** Side of a chunk in metres. Chunks are culled and LOD'd as a unit. */
+  /** Side of a chunk in metres. Chunks are culled as a unit. */
   chunkSize?: number;
-  /** Chunks further than this are not drawn. */
+  /** Instances further than this are not drawn. */
   drawDistance?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
@@ -47,8 +47,32 @@ interface Chunk {
   meshes: THREE.InstancedMesh[][];
   /** Invisible shadow casters (see LayerOptions.shadowLod). */
   shadowMeshes: THREE.InstancedMesh[];
+  /** The LOD all instances share; MIXED when they differ, HIDDEN when none is drawn. */
   lod: number;
   dirty: boolean;
+  /** Camera position at the last rebuild. */
+  builtX: number;
+  builtZ: number;
+}
+
+const HIDDEN = -1;
+const MIXED = -2;
+const UNBUILT = -3;
+/** Look at the instances of a mixed chunk again after the camera has moved this far, in metres. */
+const RECHECK = 2;
+/** Go this much past a limit before switching, so nothing flickers between two LODs. */
+const MARGIN = 0.06;
+
+/** LOD for a distance: the index into `limits` (each LOD's maximum distance), or -1 past the draw distance. */
+export function pickLod(distance: number, limits: readonly number[], drawDistance: number, previous = UNBUILT): number {
+  const at = (d: number) => {
+    if (d > drawDistance) return HIDDEN;
+    const lod = limits.findIndex((max) => d <= max);
+    return lod < 0 ? limits.length - 1 : lod;
+  };
+  // Keep the previous choice while it's still right for a slightly nearer or further spot.
+  if (previous >= HIDDEN && (at(distance * (1 - MARGIN)) === previous || at(distance * (1 + MARGIN)) === previous)) return previous;
+  return at(distance);
 }
 
 const tmpM = new THREE.Matrix4();
@@ -59,8 +83,9 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Many copies of one model (trees, grass, rocks), split into spatial chunks.
- * Each chunk picks a level of detail from its distance to the camera and is
- * hidden past the draw distance, so big islands stay cheap to draw.
+ * Every instance picks a level of detail from its distance to the camera and
+ * is hidden past the draw distance, so big islands stay cheap to draw. Chunks
+ * whose instances all agree, which is most of them, need no work per frame.
  * Individual instances can be hidden (e.g. a chopped tree).
  */
 export class InstancedLayer {
@@ -69,15 +94,20 @@ export class InstancedLayer {
   private chunkOf: Chunk[] = [];
   private hidden: Uint8Array;
   private drawDistance: number;
+  private readonly limits: number[];
+  private readonly lods: Int8Array;
+  private detail = modelDetail.scale;
 
   constructor(
-    private readonly model: Model,
+    model: Model,
     private readonly items: InstanceSpec[],
     opts: LayerOptions = {},
   ) {
     const size = opts.chunkSize ?? 64;
     this.drawDistance = opts.drawDistance ?? Infinity;
     this.hidden = new Uint8Array(items.length);
+    this.limits = model.lods.map((l) => l.maxDistance);
+    this.lods = new Int8Array(items.length).fill(UNBUILT);
     this.group.name = opts.name ?? 'instances';
 
     const byKey = new Map<string, Chunk>();
@@ -87,7 +117,7 @@ export class InstancedLayer {
       const key = `${cx},${cz}`;
       let chunk = byKey.get(key);
       if (!chunk) {
-        chunk = { minX: cx * size, maxX: (cx + 1) * size, minZ: cz * size, maxZ: (cz + 1) * size, items: [], meshes: [], shadowMeshes: [], lod: -2, dirty: true };
+        chunk = { minX: cx * size, maxX: (cx + 1) * size, minZ: cz * size, maxZ: (cz + 1) * size, items: [], meshes: [], shadowMeshes: [], lod: UNBUILT, dirty: true, builtX: 0, builtZ: 0 };
         byKey.set(key, chunk);
         this.chunks.push(chunk);
       }
@@ -126,38 +156,46 @@ export class InstancedLayer {
 
   /** Call every frame (cheap): picks LODs and rebuilds chunks that changed. */
   update(camera: THREE.Vector3): void {
+    if (this.detail !== modelDetail.scale) {
+      this.detail = modelDetail.scale;
+      for (const chunk of this.chunks) chunk.dirty = true;
+    }
+    const pick = (d: number) => pickLod(d, this.limits, this.drawDistance);
     for (const chunk of this.chunks) {
-      const dx = Math.max(chunk.minX - camera.x, 0, camera.x - chunk.maxX);
-      const dz = Math.max(chunk.minZ - camera.z, 0, camera.z - chunk.maxZ);
-      const d = Math.hypot(dx, dz) / modelDetail.scale;
-      let lod = -1;
-      if (d <= this.drawDistance) {
-        lod = this.model.lods.findIndex((l) => d <= l.maxDistance);
-        if (lod < 0) lod = this.model.lods.length - 1;
-      }
-      if (lod !== chunk.lod || chunk.dirty) this.rebuild(chunk, lod);
+      // Distance to the chunk's nearest and furthest point.
+      const near = Math.hypot(Math.max(chunk.minX - camera.x, 0, camera.x - chunk.maxX), Math.max(chunk.minZ - camera.z, 0, camera.z - chunk.maxZ));
+      const far = Math.hypot(Math.max(camera.x - chunk.minX, chunk.maxX - camera.x), Math.max(camera.z - chunk.minZ, chunk.maxZ - camera.z));
+      const nearest = pick((near / modelDetail.scale) * (1 - MARGIN));
+      const furthest = pick((far / modelDetail.scale) * (1 + MARGIN));
+      const lod = nearest === furthest ? nearest : MIXED;
+      const moved = lod === MIXED && Math.hypot(camera.x - chunk.builtX, camera.z - chunk.builtZ) > RECHECK;
+      if (lod !== chunk.lod || chunk.dirty || moved) this.rebuild(chunk, lod, camera);
     }
   }
 
-  private rebuild(chunk: Chunk, lod: number) {
+  private rebuild(chunk: Chunk, lod: number, camera: THREE.Vector3) {
+    let changed = chunk.dirty || chunk.lod === UNBUILT;
     chunk.lod = lod;
     chunk.dirty = false;
-    chunk.meshes.forEach((parts, l) => {
-      for (const mesh of parts) {
-        if (l === lod) this.fill(chunk, mesh);
-        else mesh.visible = false;
-      }
-    });
-    for (const mesh of chunk.shadowMeshes) {
-      if (lod >= 0) this.fill(chunk, mesh);
-      else mesh.visible = false;
+    chunk.builtX = camera.x;
+    chunk.builtZ = camera.z;
+    for (const i of chunk.items) {
+      const it = this.items[i];
+      const own = lod === MIXED ? pickLod(Math.hypot(it.x - camera.x, it.z - camera.z) / modelDetail.scale, this.limits, this.drawDistance, this.lods[i]) : lod;
+      if (own !== this.lods[i]) changed = true;
+      this.lods[i] = own;
     }
+    if (!changed) return;
+    chunk.meshes.forEach((parts, l) => {
+      for (const mesh of parts) this.fill(chunk, mesh, (i) => this.lods[i] === l);
+    });
+    for (const mesh of chunk.shadowMeshes) this.fill(chunk, mesh, (i) => this.lods[i] !== HIDDEN);
   }
 
-  private fill(chunk: Chunk, mesh: THREE.InstancedMesh) {
+  private fill(chunk: Chunk, mesh: THREE.InstancedMesh, wanted: (item: number) => boolean) {
     let n = 0;
     for (const i of chunk.items) {
-      if (this.hidden[i]) continue;
+      if (this.hidden[i] || !wanted(i)) continue;
       const it = this.items[i];
       tmpQ.setFromAxisAngle(UP, it.rot);
       tmpS.setScalar(it.scale);
@@ -165,6 +203,7 @@ export class InstancedLayer {
     }
     mesh.count = n;
     mesh.visible = n > 0;
+    if (!n) return;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
   }
