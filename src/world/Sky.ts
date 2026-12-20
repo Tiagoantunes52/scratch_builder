@@ -58,6 +58,8 @@ export interface SkyWeather {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
+/** Sunlight thrown back up by the bright ground: what keeps trunks and the undersides of leaves from going black. */
+const BOUNCE = 3.2;
 const UP = new THREE.Vector3(0, 1, 0);
 const CELESTIAL_POLE = new THREE.Vector3(0, 0.26, -1).normalize();
 const SUNRISE = 5.4;
@@ -209,7 +211,6 @@ export class DayNightRig {
     this.mix(this.hemi.color, k0.hemiSky, k1.hemiSky, t);
     this.mix(this.hemi.groundColor, k0.hemiGround, k1.hemiGround, t);
     this.hemi.intensity = k0.hemiI + (k1.hemiI - k0.hemiI) * t;
-    if (this.env) this.hemi.intensity *= 0.35;
     // Bad weather: grey sky, less sun, and rain that hides the distance.
     const { clouds, rain, flash } = weather;
     for (const [c, dim] of [[u.uZenith.value, 0.45], [u.uHorizon.value, 0.52], [this.hemi.color, 0.95]] as const) {
@@ -234,6 +235,9 @@ export class DayNightRig {
     moonDir.normalize();
 
     this.daylight = smoothstep(-0.08, 0.25, this.sunDir.y);
+    // By day the sky photo gives much of the ambient light; at night this light is on its own.
+    if (this.env) this.hemi.intensity *= lerp(1, 0.5, this.daylight);
+    this.hemi.groundColor.multiplyScalar(1 + BOUNCE * smoothstep(0, 0.7, this.sunDir.y) * (1 - 0.8 * clouds));
     const night = 1 - this.daylight;
     u.uSunDir.value.copy(this.sunDir);
     u.uSunColor.value.copy(this.sunColor);
@@ -253,10 +257,10 @@ export class DayNightRig {
     this.sun.color.copy(this.sunColor);
     this.sun.intensity = (k0.sunI + (k1.sunI - k0.sunI) * t) * horizonFade;
     if (this.env) {
-      this.sun.intensity *= 0.8;
+      this.sun.intensity *= 1.05;
       const s = this.env.scene;
       // Bright by day, faint and tinted by the time-of-day colour otherwise.
-      s.environmentIntensity = (0.015 + 0.24 * this.daylight) * (1 - 0.15 * clouds);
+      s.environmentIntensity = (0.002 + 0.418 * this.daylight) * (1 - 0.15 * clouds);
       if (this.sunDir.y > -0.1) s.environmentRotation.y = this.env.azimuth - Math.atan2(this.sunDir.z, this.sunDir.x);
     }
 

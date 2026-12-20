@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GraphicsSettings, QUALITY } from '../src/core/graphics';
+import { GraphicsSettings, QUALITY, suggestLevel } from '../src/core/graphics';
 import { ResolutionGovernor } from '../src/core/ResolutionGovernor';
 import { distribution, percentile } from '../src/modules/benchmark/stats';
 import { grassCoverData } from '../src/world/GrassField';
@@ -15,7 +15,7 @@ describe('Graphics settings', () => {
   it('starts at medium and ignores unknown levels', () => {
     fakeStorage();
     expect(new GraphicsSettings().level).toBe('medium');
-    expect(new GraphicsSettings('ultra').level).toBe('medium');
+    expect(new GraphicsSettings('potato').level).toBe('medium');
     // Names every object has must not count as levels.
     expect(new GraphicsSettings('toString').level).toBe('medium');
   });
@@ -33,6 +33,29 @@ describe('Graphics settings', () => {
     expect(new GraphicsSettings().level).toBe('medium');
     new GraphicsSettings().set('low');
     expect(new GraphicsSettings().level).toBe('low');
+  });
+
+  it('starts higher on a dedicated graphics card', () => {
+    expect(suggestLevel('NVIDIA GeForce RTX 5060 Laptop GPU/PCIe/SSE2')).toBe('high');
+    expect(suggestLevel('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('high');
+    expect(suggestLevel('AMD Radeon RX 7600 (radeonsi, navi33, LLVM 17)')).toBe('high');
+    expect(suggestLevel('AMD Radeon 860M Graphics (radeonsi, krackan1, ACO)')).toBe('medium');
+    expect(suggestLevel('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics, OpenGL 4.6)')).toBe('medium');
+    expect(suggestLevel('llvmpipe (LLVM 17.0.6, 256 bits)')).toBe('medium');
+  });
+
+  it('only suggests a level until the player picks one, and never stores it', () => {
+    fakeStorage();
+    const g = new GraphicsSettings();
+    g.suggest('high');
+    expect(g.level).toBe('high');
+    expect(new GraphicsSettings().level).toBe('medium');
+    // Picking the level that is already on counts as a choice too.
+    g.set('high');
+    expect(new GraphicsSettings().level).toBe('high');
+    const picked = new GraphicsSettings('low');
+    picked.suggest('high');
+    expect(picked.level).toBe('low');
   });
 
   it('applies the settings now and on every change until stopped', () => {

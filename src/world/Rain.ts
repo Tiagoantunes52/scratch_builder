@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawAsOverlay } from '../core/layers';
 import { createRng } from '../core/rng';
 import type { HeightField } from './HeightField';
 import { sharedUniforms } from './materials';
@@ -145,6 +146,7 @@ export class Rain {
       const m = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
       m.frustumCulled = false;
       m.renderOrder = 3; // over the water
+      drawAsOverlay(m);
       this.group.add(m);
     };
     this.drops = quads(DROPS, 41);

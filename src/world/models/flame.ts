@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawAsOverlay } from '../../core/layers';
 import { sharedUniforms } from '../materials';
 
 const vertexShader = /* glsl */ `
@@ -72,5 +73,5 @@ export function createFlame(width: number, height: number): THREE.Mesh {
   mesh.renderOrder = 2; // after the water
   mesh.frustumCulled = false;
   mesh.userData.effect = true;
-  return mesh;
+  return drawAsOverlay(mesh);
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawAsOverlay } from '../../core/layers';
 import type { GameContext, GameModule } from '../../core/Module';
 import { Tokens, type InteractionService, type PlayerService, type UIService } from '../../services';
 import type { Interactable, InteractionProvider, WorkRequest, WorkState } from './types';
@@ -28,6 +29,7 @@ export class InteractionModule implements GameModule, InteractionService {
     this.marker = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.9, depthTest: false }));
     this.marker.renderOrder = 10;
     this.marker.visible = false;
+    drawAsOverlay(this.marker);
     ctx.scene.add(this.marker);
   }
 

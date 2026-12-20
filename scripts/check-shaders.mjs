@@ -42,6 +42,11 @@ function inspect() {
     o.frustumCulled = false;
   });
   for (let i = 0; i < 3; i++) game.step(0.016);
+  // Low leaves out the full-screen effects: medium and high each have shaders of their own.
+  for (const level of ['medium', 'high']) {
+    ctx.graphics.set(level);
+    game.step(0.016);
+  }
   for (const o of culled) o.frustumCulled = true;
 
   const gl = ctx.renderer.getContext();
@@ -75,7 +80,7 @@ try {
   const run = (script) => webdriver('POST', `/session/${session}/execute/sync`, { script, args: [] });
 
   if (!(await run("return !!document.createElement('canvas').getContext('webgl2')"))) throw new Error('this Firefox has no WebGL 2');
-  // Small and at low quality to be quick: the shaders are the same.
+  // Small and starting at low quality to be quick; `inspect` then draws the other levels too.
   await webdriver('POST', `/session/${session}/url`, { url: `${server.resolvedUrls.local[0]}?seed=1234&quality=low&weather=storm` });
   await run(`window.__problems = [];
     const error = console.error;

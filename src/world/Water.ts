@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawAsOverlay } from '../core/layers';
 import type { HeightField } from './HeightField';
 import { sharedUniforms } from './materials';
 import { SKY_GLSL, skyUniforms } from './skyShader';
@@ -262,6 +263,7 @@ export function buildWater(
 
   const mesh = new THREE.Mesh(opts.geometry ?? createOceanGrid(), material);
   mesh.renderOrder = 1;
+  drawAsOverlay(mesh);
   mesh.frustumCulled = false;
   return { mesh, uniforms };
 }

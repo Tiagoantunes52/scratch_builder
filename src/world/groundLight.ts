@@ -219,7 +219,26 @@ export function applyGroundLight(shader: { uniforms: Record<string, THREE.IUnifo
     '#include <aomap_fragment>',
     '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= vGroundLight.y;\n#ifdef STANDARD\n  reflectedLight.indirectSpecular *= vGroundLight.y;\n#endif',
   );
+  shader.fragmentShader = swap(shader.fragmentShader, '#include <opaque_fragment>', DIRECT_SHARE);
 }
+
+/**
+ * Solid pixels don't need their alpha, so it tells RenderPipeline how much of
+ * the light comes straight from the sun or a fire: ambient occlusion must not
+ * darken that part. Leaves keep their alpha (it softens their edges), and so
+ * count as fully lit.
+ */
+const DIRECT_SHARE = /* glsl */ `
+  #include <opaque_fragment>
+  #ifdef OPAQUE
+  {
+    const vec3 lum = vec3(0.2126, 0.7152, 0.0722);
+    float direct = dot(reflectedLight.directDiffuse + reflectedLight.directSpecular + totalEmissiveRadiance, lum);
+    float ambient = dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, lum);
+    gl_FragColor.a = direct / max(direct + ambient, 1e-5);
+  }
+  #endif
+`;
 
 /** For materials without any other shader changes, such as the character's. */
 export function receiveGroundLight<T extends THREE.Material>(material: T): T {

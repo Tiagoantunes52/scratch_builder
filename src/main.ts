@@ -5,7 +5,7 @@ import { applyAssetBindings } from './assets/bindings';
 import { CONFIG } from './config';
 import { createBaseContent } from './content';
 import { Game, RENDERER_OPTIONS } from './core/Game';
-import { GraphicsSettings } from './core/graphics';
+import { GraphicsSettings, suggestLevel } from './core/graphics';
 import { randomSeed } from './core/rng';
 import { LocalSaveStorage, SaveManager, type Migration, type SaveData } from './core/SaveManager';
 import { createModules } from './modules';
@@ -67,6 +67,12 @@ function loadAssets(renderer: THREE.WebGLRenderer): Promise<AssetLibrary> {
   return assetsReady;
 }
 
+function gpuName(renderer: THREE.WebGLRenderer): string {
+  const gl = renderer.getContext();
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+}
+
 function showError(err: unknown) {
   console.error(err);
   app.replaceChildren(
@@ -95,6 +101,7 @@ async function loadAndStart(save: SaveData | null, seed: number) {
   // The renderer comes before the assets: KTX2Loader needs its GPU capabilities.
   const renderer = earlyRenderer ?? new THREE.WebGLRenderer(RENDERER_OPTIONS);
   earlyRenderer = null;
+  graphics.suggest(suggestLevel(gpuName(renderer)));
   // The physics engine (WebAssembly) and the art load side by side.
   physicsReady ??= initPhysics();
   watchProgress((text, f) => {

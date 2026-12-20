@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawAsOverlay } from '../../core/layers';
 import type { BuildableDef } from '../../content/types';
 import type { GameContext, GameModule } from '../../core/Module';
 import {
@@ -467,7 +468,7 @@ export class BuildingModule implements GameModule, BuildingService {
           o.receiveShadow = false;
         }
       });
-      this.ghost = build.object;
+      this.ghost = drawAsOverlay(build.object);
       this.ghost.renderOrder = 5;
       this.ctx.scene.add(this.ghost);
       this.ghostSignature = sig;
