@@ -3,6 +3,7 @@ import { CONFIG } from '../src/config';
 import { NODES } from '../src/content/nodes';
 import { modelIndexFor } from '../src/modules/resources/renderers';
 import { generateIsland } from '../src/world/IslandGenerator';
+import { buildTerrainMesh } from '../src/world/TerrainMesh';
 
 const SEEDS = [1, 7, 42, 1337, 98765, 2026, 31337, 424242, 8675309, 123456789];
 
@@ -91,4 +92,28 @@ describe('Island generation', () => {
       expect(hf.heightAt(hf.half - 2, 0)).toBeLessThan(-2);
     });
   }
+});
+
+describe('Terrain mesh', () => {
+  it('keeps photo layer weights normalised after blurring biome borders', () => {
+    for (const seed of SEEDS.slice(0, 3)) {
+      const { mesh } = buildTerrainMesh(generateIsland(seed, NODES, CONFIG.world).heightfield);
+      const layers = mesh.geometry.getAttribute('aLayers').array;
+      let min = Infinity;
+      let max = -Infinity;
+      let sumError = 0;
+      for (let i = 0; i < layers.length; i += 4) {
+        let sum = 0;
+        for (let c = 0; c < 4; c++) {
+          min = Math.min(min, layers[i + c]);
+          max = Math.max(max, layers[i + c]);
+          sum += layers[i + c];
+        }
+        sumError = Math.max(sumError, Math.abs(sum - 1));
+      }
+      expect(min).toBeGreaterThanOrEqual(0);
+      expect(max).toBeLessThanOrEqual(1 + 1e-5);
+      expect(sumError).toBeLessThan(1e-5);
+    }
+  });
 });

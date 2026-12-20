@@ -22,6 +22,8 @@ export interface GameOptions {
   assets?: AssetLibrary;
   /** Renderer created before asset loading so KTX2 can detect GPU support. */
   renderer?: THREE.WebGLRenderer;
+  /** Enables a repeatable camera orbit and render-cost overlay. */
+  benchmark?: boolean;
   onNewGame: () => void;
 }
 
@@ -45,12 +47,20 @@ export class Game implements GameControls {
   private lastTime = 0;
   private autosaveTimer = 0;
   private cleanup: Array<() => void> = [];
+  private benchmark = false;
+  private benchmarkElapsed = 0;
+  private benchmarkUi?: HTMLPreElement;
+  private benchmarkUiElapsed = 0;
+  private benchmarkFrameMs = 0;
+  private readonly benchmarkFocus = new THREE.Vector3();
+  private benchmarkSamples: Array<{ frame: number; update: number; render: number }> = [];
 
   constructor(opts: GameOptions) {
     this.modules = opts.modules;
     this.saveManager = opts.saveManager;
     this.save = opts.save ?? null;
     this.onNewGame = opts.onNewGame;
+    this.benchmark = !!opts.benchmark;
 
     const ids = new Set<string>();
     for (const m of this.modules) {
@@ -75,6 +85,14 @@ export class Game implements GameControls {
     const uiRoot = document.createElement('div');
     uiRoot.className = 'ui-root';
     opts.container.appendChild(uiRoot);
+    if (this.benchmark) {
+      const panel = document.createElement('pre');
+      panel.className = 'render-benchmark';
+      panel.textContent = 'Benchmark starting…';
+      opts.container.appendChild(panel);
+      this.benchmarkUi = panel;
+      this.cleanup.push(() => panel.remove());
+    }
 
     const camera = new THREE.PerspectiveCamera(55, opts.container.clientWidth / opts.container.clientHeight, 0.1, 2500);
     const scene = new THREE.Scene();
@@ -122,10 +140,17 @@ export class Game implements GameControls {
   /** Advance the simulation by `dt` seconds and render (tests can skip rendering). */
   step(dt: number, render = true): void {
     const { ctx } = this;
+    const frameStart = performance.now();
     const paused = ctx.state.paused;
+    const updateStart = frameStart;
     for (const m of this.modules) if (!paused || m.runWhilePaused) m.update?.(dt, ctx);
     for (const m of this.modules) if (!paused || m.runWhilePaused) m.lateUpdate?.(dt, ctx);
+    const updateMs = performance.now() - updateStart;
+    if (this.benchmark) this.applyBenchmarkCamera(this.benchmarkFrameMs ? this.benchmarkFrameMs / 1000 : dt);
+    const renderStart = performance.now();
     if (render) ctx.renderer.render(ctx.scene, ctx.camera);
+    const renderMs = performance.now() - renderStart;
+    if (this.benchmark && render) this.recordBenchmark(this.benchmarkFrameMs || dt * 1000, updateMs, renderMs);
     ctx.input.endFrame();
 
     if (!paused) {
@@ -137,10 +162,41 @@ export class Game implements GameControls {
     }
   }
 
+  /** 90-second camera orbit around a fixed island seed for comparable captures. */
+  private applyBenchmarkCamera(dt: number): void {
+    this.benchmarkElapsed += dt;
+    const angle = (this.benchmarkElapsed / 90) * Math.PI * 2;
+    const player = this.ctx.services.tryGet(Tokens.player);
+    if (player) this.benchmarkFocus.copy(player.position);
+    const radius = 46;
+    const camera = this.ctx.camera;
+    camera.position.set(this.benchmarkFocus.x + Math.cos(angle) * radius, this.benchmarkFocus.y + 30, this.benchmarkFocus.z + Math.sin(angle) * radius);
+    camera.lookAt(this.benchmarkFocus.x, this.benchmarkFocus.y + 2, this.benchmarkFocus.z);
+  }
+
+  private recordBenchmark(frameMs: number, updateMs: number, renderMs: number): void {
+    this.benchmarkSamples.push({ frame: frameMs, update: updateMs, render: renderMs });
+    if (this.benchmarkSamples.length > 180) this.benchmarkSamples.shift();
+    this.benchmarkUiElapsed += frameMs;
+    if (this.benchmarkUiElapsed < 250 || !this.benchmarkUi) return;
+    this.benchmarkUiElapsed = 0;
+    const samples = this.benchmarkSamples;
+    const avg = (pick: (sample: (typeof samples)[number]) => number) => samples.reduce((sum, sample) => sum + pick(sample), 0) / Math.max(1, samples.length);
+    const info = this.ctx.renderer.info;
+    this.benchmarkUi.textContent = [
+      'Render benchmark  |  fixed seed + 90s orbit',
+      `Frame ${avg((s) => s.frame).toFixed(1)} ms avg  (${(1000 / Math.max(1, avg((s) => s.frame))).toFixed(0)} FPS)`,
+      `CPU update ${avg((s) => s.update).toFixed(1)} ms  |  render submit ${avg((s) => s.render).toFixed(1)} ms`,
+      `Draw calls ${info.render.calls}  |  triangles ${info.render.triangles.toLocaleString()}`,
+      `Geometries ${info.memory.geometries}  |  textures ${info.memory.textures}`,
+    ].join('\n');
+  }
+
   private frame = (now: number) => {
     this.rafId = requestAnimationFrame(this.frame);
     // The first frame's timestamp can be earlier than the performance.now() taken at start.
-    const dt = Math.max(0, Math.min((now - this.lastTime) / 1000, MAX_DT));
+    this.benchmarkFrameMs = Math.max(0, now - this.lastTime);
+    const dt = Math.max(0, Math.min(this.benchmarkFrameMs / 1000, MAX_DT));
     this.lastTime = now;
     this.step(dt);
   };
