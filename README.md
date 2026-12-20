@@ -193,7 +193,7 @@ To add a new asset:
 
 Performance tricks already in place:
 
-- Near trees use the detailed version, far ones the light version. The graphics setting moves that distance.
+- Near trees use the detailed version, far ones the light version, chosen for each tree (`world/InstancedLayer.ts`). The graphics setting moves that distance.
 - Shadows always come from the light version, using shadow-only copies on their own render layer.
 - Plants are grouped into chunks that disappear past a set distance.
 - Grass is placed by the GPU (see [Rendering](#rendering)), so it costs no CPU time.
