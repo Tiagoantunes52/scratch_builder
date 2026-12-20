@@ -219,7 +219,6 @@
       ]
     }
   },
-  "environment": null,
   "credits": [
     {
       "source": "Poly Haven",
@@ -297,14 +296,6 @@
       "usedFor": "Grassland"
     },
     {
-      "title": "Universal Base Characters",
-      "author": "Quaternius",
-      "source": "quaternius.com",
-      "url": "https://quaternius.com",
-      "licence": "CC0",
-      "usedFor": "The player character (bodies and hair)"
-    },
-    {
       "title": "Universal Animation Library 1 and 2",
       "author": "Quaternius",
       "source": "quaternius.com",
@@ -313,7 +304,7 @@
       "usedFor": "Player animations"
     },
     {
-      "title": "Plant Series \u2013 Palm Tree",
+      "title": "Plant Series – Palm Tree",
       "author": "Luigi Maria di Silvestre (UPWARD / Spazio Silvestre)",
       "source": "Sketchfab",
       "url": "https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098",
@@ -383,28 +374,47 @@
       "title": "Pachira Aquatica 01",
       "url": "https://polyhaven.com/a/pachira_aquatica_01",
       "usedFor": "Jungle saplings"
+    },
+    {
+      "title": "MakeHuman system assets",
+      "author": "MakeHuman Community",
+      "source": "MakeHuman (MPFB)",
+      "url": "https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html",
+      "licence": "CC0",
+      "usedFor": "The player character (bodies, skin, eyes and hair)"
     }
   ],
+  "environment": null,
   "character": {
     "bodies": {
       "male": {
         "url": "models/character_male.glb",
-        "pelvisHeight": 0.9491
+        "pelvisHeight": 0.984,
+        "retarget": true
       },
       "female": {
         "url": "models/character_female.glb",
-        "pelvisHeight": 0.9318
+        "pelvisHeight": 0.8502,
+        "retarget": true
       }
     },
     "hair": {
       "url": "models/character_hair.glb",
       "styles": {
-        "Hair_SimpleParted": "male",
-        "Hair_Buzzed": "male",
-        "Hair_Beard": "male",
-        "Hair_Long": "female",
-        "Hair_Buns": "female",
-        "Hair_BuzzedFemale": "female"
+        "afro_male": "male",
+        "bob_male": "male",
+        "braids_male": "male",
+        "buzzed_male": "male",
+        "long_male": "male",
+        "ponytail_male": "male",
+        "short_male": "male",
+        "afro_female": "female",
+        "bob_female": "female",
+        "braids_female": "female",
+        "buzzed_female": "female",
+        "long_female": "female",
+        "ponytail_female": "female",
+        "short_female": "female"
       }
     },
     "anims": {

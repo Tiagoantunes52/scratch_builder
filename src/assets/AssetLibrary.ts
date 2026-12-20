@@ -39,7 +39,7 @@ export interface MediaManifest {
 
 export interface CharacterManifest {
   /** Skinned bodies by body type; pelvisHeight is the pelvis bone's rest height. */
-  bodies: Record<string, { url: string; pelvisHeight: number }>;
+  bodies: Record<string, { url: string; pelvisHeight: number; /** Its rest pose differs from the clips': turn them to fit. */ retarget?: boolean }>;
   /** Hair styles (node names) in Head-bone space, with the body each was made for. */
   hair: { url: string; styles: Record<string, string> };
   /** Clips on a bare skeleton, and how fast the moving ones travel (m/s). */
@@ -52,6 +52,8 @@ export interface CharacterAssets {
   bodies: Record<string, THREE.Object3D>;
   hair: THREE.Object3D | null;
   clips: THREE.AnimationClip[];
+  /** The bare skeleton the clips were made on, in its rest pose. */
+  skeleton: THREE.Object3D | null;
 }
 
 export interface ModelBuildOptions {
@@ -161,13 +163,20 @@ export class AssetLibrary {
     ];
 
     const ch = this.manifest.character;
-    const parts: { bodies: Record<string, THREE.Object3D>; hair: THREE.Object3D | null; clips: THREE.AnimationClip[] | null } = { bodies: {}, hair: null, clips: null };
+    const parts: { bodies: Record<string, THREE.Object3D>; hair: THREE.Object3D | null; clips: THREE.AnimationClip[] | null; skeleton: THREE.Object3D | null } = { bodies: {}, hair: null, clips: null, skeleton: null };
     if (ch) {
       for (const [body, b] of Object.entries(ch.bodies)) {
         jobs.push({ label: `character ${body}`, run: async () => void (parts.bodies[body] = (await gltfLoader.loadAsync(this.baseUrl + b.url)).scene) });
       }
       jobs.push({ label: 'character hair', run: async () => void (parts.hair = (await gltfLoader.loadAsync(this.baseUrl + ch.hair.url)).scene) });
-      jobs.push({ label: 'character animations', run: async () => void (parts.clips = (await gltfLoader.loadAsync(this.baseUrl + ch.anims.url)).animations) });
+      jobs.push({
+        label: 'character animations',
+        run: async () => {
+          const gltf = await gltfLoader.loadAsync(this.baseUrl + ch.anims.url);
+          parts.clips = gltf.animations;
+          parts.skeleton = gltf.scene;
+        },
+      });
     }
 
     let done = 0;
@@ -185,7 +194,7 @@ export class AssetLibrary {
     );
     ktx2Loader?.dispose();
     if (ch && parts.clips && Object.keys(parts.bodies).length) {
-      this.character = { meta: ch, bodies: parts.bodies, hair: parts.hair, clips: parts.clips };
+      this.character = { meta: ch, bodies: parts.bodies, hair: parts.hair, clips: parts.clips, skeleton: parts.skeleton };
     }
   }
 

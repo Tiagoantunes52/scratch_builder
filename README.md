@@ -159,7 +159,7 @@ Assets in use (see `public/assets/CREDITS.md` for sources and licences):
   - The pond scene's mud-and-moss ground on the pond's banks.
   - **Cliff Side** (Poly Haven) on the rocky highlands and steep slopes. It's projected from the sides on cliffs, so the strata stay horizontal.
 - **Quarry 02** HDR (Poly Haven) gives image-based daytime lighting, turned to match the game's sun.
-- **Universal Base Characters** and **Universal Animation Library 1 and 2** (Quaternius, CC0) are the player character and its animations (see below).
+- **MakeHuman system assets** (CC0) are the player's bodies, skin, eyes and hair, and **Universal Animation Library 1 and 2** (Quaternius, CC0) its animations (see below).
 
 Each terrain layer is optional: if its textures are missing, that ground keeps its plain colour (`world/TerrainMesh.ts`). With all six layers, the terrain uses 12 textures, plus lighting and shadows: close to WebGL 2's guaranteed 16 per material. A further layer should replace one, or share a texture.
 
@@ -204,13 +204,21 @@ Performance tricks already in place:
 
 ### The character
 
-The player is a skinned Quaternius body. It all shares one skeleton, so any body, hair style and clip fit together.
+The player is a realistic human made with MakeHuman (MPFB for Blender, CC0), animated with Quaternius' animation library. Both use Unreal-style bone names.
 
+- **Bodies** (`scripts/blender/make_characters.py`): a man and a woman, each with eyes, brows, lashes and seven hair styles fitted to them. It needs Blender 4.2 or later with MPFB and its free `makehuman_system_assets` pack:
+
+  ```
+  blender -b --python scripts/blender/make_characters.py -- assets-src/mpfb
+  ```
+
+  The body shape is baked into the mesh before export.
 - **Build** (`scripts/build-character.mjs`, run by `npm run assets`; `npm run assets -- character` rebuilds only this part):
-  - Each body becomes `models/character_<body>.glb`, with eyes and brows. The bodies come in underwear, so the build grows a **T-shirt and shorts** out of the body mesh itself: it copies the torso and thigh triangles, pushes them out (looser towards the hems), smooths them, and removes the skin underneath. They keep the body's skin weights, so they bend with it. Sleeve length, collar and hem heights are in `CHARACTER.clothes`.
-  - Hair styles become plain meshes in the head bone's space (`character_hair.glb`). The game hangs them on the head.
+  - Each body becomes `models/character_<body>.glb`. The build grows a **T-shirt and shorts** out of the body mesh itself: it copies the torso and thigh triangles, pushes them out (looser towards the hems), smooths them, and removes the skin underneath. They keep the body's skin weights, so they bend with it, and the game colours them. Sleeve length, collar and hem heights are in `CHARACTER.clothes`.
+  - Hair styles become plain meshes in the head bone's space (`character_hair.glb`), one per style and body. The game hangs them on the head.
   - The clips the game uses go into `character_anims.glb`: rotations, plus the pelvis position, which the game scales per body so feet stay on the ground. The build also measures how fast the walk, jog, sprint and swim clips travel, from the root-motion versions.
-- **Look** (`modules/player/look.ts`): the palettes and hair styles, saved with the game. The Character panel (`ui/CharacterPanel.ts`) changes it; the camera turns to face you while it's open.
+- **Fitting the clips**: the bodies' bones point other ways at rest than the clip skeleton's. When a body is first used, `CharacterRig` turns every clip to fit it with three.js's `SkeletonUtils.retargetClip` (about 0.1 s for all clips).
+- **Look** (`modules/player/look.ts`): skin tone, hair style and colour, and clothes colours, saved with the game. The Character panel (`ui/CharacterPanel.ts`) changes it; the camera turns to face you while it's open. Saves from before keep their look; the old "buns" style became a ponytail, and the beard is gone.
 - **Animation** (`modules/player/CharacterRig.ts`):
   - Walk, jog and sprint blend by speed and share one stride, so feet don't slide. Each is sped up or slowed down to match how fast you actually move.
   - Each activity (`PlayerAnim`) maps to a clip in `ACTIONS`: looped (chopping), or part of a clip stretched to the work time (bending down to pick up a stone). Content says which one an action uses (`anim` in `content/nodes.ts`). While working, the character turns to face what it's working on.

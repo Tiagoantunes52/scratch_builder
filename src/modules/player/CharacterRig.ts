@@ -6,6 +6,38 @@ import type { PlayerAnim } from '../../services';
 import { CLOTH_COLORS, HAIR_COLORS, hairMesh, SKIN_TONES, type CharacterLook } from './look';
 import { makeProp, type PropKind } from './props';
 
+/**
+ * Turns clips made on the clip skeleton into clips for a body whose bones have
+ * other rest orientations (about 0.1 s for all clips, once per body). Bones
+ * match by name.
+ */
+function retargeter(body: THREE.Object3D, skeleton: THREE.Object3D | null): ((clip: THREE.AnimationClip) => THREE.AnimationClip) | null {
+  let target: THREE.SkinnedMesh | undefined;
+  body.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) target ??= o as THREE.SkinnedMesh;
+  });
+  if (!target || !skeleton) return null;
+  // The clip file is a bare skeleton: its joints load as plain objects, so give them a skeleton.
+  const source = skeleton as THREE.Object3D & { skeleton?: THREE.Skeleton };
+  if (!source.skeleton) {
+    const joints: THREE.Object3D[] = [];
+    skeleton.traverse((o) => o !== skeleton && o.name && joints.push(o));
+    source.skeleton = new THREE.Skeleton(joints as THREE.Bone[]);
+  }
+  // Both in their rest pose, with world matrices: they were never added to a scene.
+  skeleton.updateMatrixWorld(true);
+  body.updateMatrixWorld(true);
+  const mesh = target;
+  return (clip) => {
+    // getBoneName must be given: without it, retarget() looks every bone up as `undefined`.
+    const out = SkeletonUtils.retargetClip(mesh, source as THREE.Object3D, clip, { hip: 'pelvis', fps: 30, getBoneName: (bone) => bone.name });
+    out.name = clip.name;
+    // Its tracks address the skinned mesh's bones (.bones[pelvis]); the game animates the whole figure, by bone name.
+    for (const track of out.tracks) track.name = track.name.replace(/^\.bones\[([^\]]+)\]/, '$1');
+    return out;
+  };
+}
+
 export interface PlayerAnimState {
   /** Horizontal speed (m/s). */
   speed: number;
@@ -105,7 +137,7 @@ export class CharacterRig {
   setLook(look: CharacterLook): void {
     const prev = this.look;
     this.look = { ...look };
-    if (!prev || prev.body !== look.body || prev.hair !== look.hair || prev.beard !== look.beard) this.build();
+    if (!prev || prev.body !== look.body || prev.hair !== look.hair) this.build();
     this.applyColors();
   }
 
@@ -182,9 +214,9 @@ export class CharacterRig {
       }
     });
 
-    // Hair and beard follow the head bone.
+    // Hair follows the head bone.
     const head = figure.getObjectByName('Head');
-    const meshes = [hairMesh(look), look.beard && look.body === 'male' ? 'Hair_Beard' : null].filter((s): s is string => !!s);
+    const meshes = [hairMesh(look)].filter((s): s is string => !!s);
     for (const style of meshes) {
       const src = this.assets.hair?.getObjectByName(style);
       if (!head || !src) continue;
@@ -260,8 +292,9 @@ export class CharacterRig {
     if (!clips) {
       const meta = this.assets.meta;
       const k = (meta.bodies[body]?.pelvisHeight ?? meta.anims.pelvisHeight) / meta.anims.pelvisHeight;
+      const fit = meta.bodies[body]?.retarget ? retargeter(this.assets.bodies[body], this.assets.skeleton) : null;
       clips = this.assets.clips.map((c) => {
-        const clip = c.clone();
+        const clip = fit ? fit(c) : c.clone();
         for (const track of clip.tracks) {
           if (track.name.endsWith('pelvis.position')) track.values = track.values.map((v) => v * k);
         }
