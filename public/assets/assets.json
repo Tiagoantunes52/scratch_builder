@@ -199,8 +199,8 @@
   },
   "environment": {
     "url": "env/environment.hdr",
-    "sunAzimuth": 0.6289,
-    "sunElevation": 0.8253
+    "sunAzimuth": 0.632,
+    "sunElevation": 0.8283
   },
   "credits": [
     {

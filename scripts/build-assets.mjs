@@ -341,7 +341,7 @@ const MODELS = [
  * HDR environment (Poly Haven .hdr): lights and reflects the scene by day.
  * Downsampled, since lighting needs far less detail than a visible sky.
  */
-const ENVIRONMENT = { name: 'environment', src: 'quarry_02_2k.hdr', width: 1024, credit: CREDITS.quarry };
+const ENVIRONMENT = { name: 'environment', src: 'quarry_02_2k.hdr', width: 512, credit: CREDITS.quarry };
 
 /**
  * Normal maps must be OpenGL-style (green = up), which is what Poly Haven and

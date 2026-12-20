@@ -271,7 +271,7 @@ To change the sea, edit `WAVES` in `world/waves.ts` (direction, steepness, wavel
 - Shapes: upright cylinders, boxes, ramps, and triangle meshes (`kind: 'mesh'`, used for the coastal rocks).
 - Queries: `raycast`, `groundHeight`, `overlapsCircle` and `ownersInBox`. Building placement uses these.
 
-Rapier loads in parallel with the art at startup and ships as its own file (about 1.7 MB gzipped), so it doesn't slow down the first page load. The world steps it once per frame from `WorldModule.update()`. Dynamic bodies (falling trees, floating crates) can be added later through the same `PhysicsWorld`.
+Rapier and the art both load behind the start screen, so a game usually starts right away. Rapier ships as its own file (about 1.7 MB gzipped), so it doesn't slow down the first page load. The world steps it once per frame from `WorldModule.update()`. Dynamic bodies (falling trees, floating crates) can be added later through the same `PhysicsWorld`.
 
 ### Saves
 
