@@ -11,7 +11,8 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'vite';
 
 const DRIVER_PORT = 4477;
-const TIMEOUT_MS = 60_000;
+/** Generous, for machines without a GPU (such as GitHub's), where WebGL runs on the CPU. */
+const TIMEOUT_MS = 240_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function webdriver(method, path, body) {
@@ -57,6 +58,7 @@ const driver = spawn(process.env.GECKODRIVER ?? 'geckodriver', ['--port', String
 let driverError;
 driver.on('error', (err) => (driverError = err));
 
+const started = Date.now();
 let session;
 let failed = true;
 try {
@@ -67,17 +69,22 @@ try {
     if (Date.now() > deadline) throw new Error('geckodriver did not start');
     await sleep(200);
   }
-  const options = { args: ['-headless', '--width=1000', '--height=700'], prefs: { 'webgl.force-enabled': true } };
+  const options = { args: ['-headless', '--width=480', '--height=360'], prefs: { 'webgl.force-enabled': true } };
   ({ sessionId: session } = await webdriver('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': options } } }));
   const run = (script) => webdriver('POST', `/session/${session}/execute/sync`, { script, args: [] });
 
-  await webdriver('POST', `/session/${session}/url`, { url: `${server.resolvedUrls.local[0]}?seed=1234&quality=high&weather=storm` });
+  // Small and at low quality to be quick: the shaders are the same.
+  await webdriver('POST', `/session/${session}/url`, { url: `${server.resolvedUrls.local[0]}?seed=1234&quality=low&weather=storm` });
   await run(`window.__problems = [];
     const error = console.error;
     console.error = (...args) => { window.__problems.push(args.join(' ').slice(0, 600)); error(...args); };
     addEventListener('error', (e) => window.__problems.push(e.message));`);
   while (!(await run('return !!window.__game && window.__game.ctx.renderer.info.render.frame > 3'))) {
-    if (Date.now() > deadline) throw new Error('the game did not start');
+    if (Date.now() > deadline) {
+      const state = await run(`const gl = document.createElement('canvas').getContext('webgl2');
+        return { webgl: gl ? gl.getParameter(gl.RENDERER) : 'not available', screen: document.body.innerText.slice(0, 200), log: window.__problems }`);
+      throw new Error(`the game did not start: ${JSON.stringify(state)}`);
+    }
     await sleep(250);
   }
   const result = await run(`return (${inspect})()`);
@@ -85,7 +92,7 @@ try {
   if (result.glError) problems.push(`WebGL error ${result.glError}`);
   for (const p of problems) console.error(`✗ ${p}`);
   failed = problems.length > 0;
-  if (!failed) console.log(`✓ ${result.programs} shader programs compiled, nothing logged`);
+  if (!failed) console.log(`✓ ${result.programs} shader programs compiled, nothing logged (${Math.round((Date.now() - started) / 1000)} s)`);
 } catch (err) {
   console.error(`✗ ${err.message}`);
 } finally {
