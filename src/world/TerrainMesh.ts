@@ -42,8 +42,8 @@ export interface TerrainOptions {
 
 const C = (hex: string) => new THREE.Color(hex);
 const PALETTE = {
-  sand: C('#e6dabd'),
-  seabed: C('#dccfac'),
+  sand: C('#e9d4a8'),
+  seabed: C('#ddcca5'),
   deep: C('#6f948f'),
   grassLush: C('#4a7d33'),
   grass: C('#79a64a'),

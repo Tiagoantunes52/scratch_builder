@@ -116,12 +116,6 @@ export class WorldModule implements GameModule, WorldService {
     this.lights = new LightPool(scene, 4);
     const assets = ctx.services.tryGet(Tokens.assets);
     if (assets?.media?.stars) new THREE.TextureLoader().load(assets.url(assets.media.stars), (map) => this.rig.useStars(map));
-    const env = assets?.environment;
-    if (env) {
-      const pmrem = new THREE.PMREMGenerator(ctx.renderer);
-      this.rig.useEnvironment(scene, pmrem.fromEquirectangular(env.texture).texture, env.sunAzimuth);
-      pmrem.dispose();
-    }
 
     ctx.services.provide(Tokens.world, this);
   }
@@ -308,6 +302,7 @@ export class WorldModule implements GameModule, WorldService {
     this.coastRocks?.update(this.ctx.camera.position);
     this.grass.update(this.ctx.camera, this.cleared);
     this.rig.update(this.time.hours, this.ctx.camera.position, this.weather);
+    this.rig.updateLight(this.ctx.renderer, this.ctx.scene);
     this.terrainUniforms.uDaylight.value = this.rig.daylight;
     this.clouds.update(this.elapsed, this.rig.lightDir, this.weather?.clouds ?? 0);
     this.shade.update();

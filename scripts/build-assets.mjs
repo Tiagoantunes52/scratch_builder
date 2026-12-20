@@ -110,7 +110,6 @@ const CREDITS = {
   leafyGrass: { ...POLY_HAVEN, title: 'Leafy Grass', url: 'https://polyhaven.com/a/leafy_grass', usedFor: 'Grassland' },
   soil: { ...POLY_HAVEN, title: 'Forest Leaves 03', url: 'https://polyhaven.com/a/forest_leaves_03', usedFor: 'Jungle floor' },
   cliff: { ...POLY_HAVEN, title: 'Cliff Side', url: 'https://polyhaven.com/a/cliff_side', usedFor: 'Rocky highlands and cliffs' },
-  quarry: { ...POLY_HAVEN, title: 'Quarry 02 (HDR)', url: 'https://polyhaven.com/a/quarry_02', usedFor: 'Daytime lighting' },
   boulder: { ...POLY_HAVEN, title: 'Boulder 01', url: 'https://polyhaven.com/a/boulder_01', usedFor: 'Flint outcrops' },
   rock: { ...POLY_HAVEN, title: 'Rock 07', url: 'https://polyhaven.com/a/rock_07', usedFor: 'Loose stones, campfire rings, and rocks at the pond, spring and tide pools' },
   pondScene: {
@@ -388,11 +387,6 @@ const MODELS = [
   },
 ];
 
-/**
- * HDR environment (Poly Haven .hdr): lights and reflects the scene by day.
- * Downsampled, since lighting needs far less detail than a visible sky.
- */
-const ENVIRONMENT = { name: 'environment', src: 'quarry_02_2k.hdr', width: 512, credit: CREDITS.quarry };
 
 /**
  * Normal maps must be OpenGL-style (green = up), which is what Poly Haven and
@@ -423,7 +417,7 @@ const TEXTURES = [
 // ---------------------------------------------------------------------------
 
 /** Written to public/assets/assets.json so the game knows what exists. */
-const manifest = { models: {}, textures: {}, environment: null, credits: [] };
+const manifest = { models: {}, textures: {}, credits: [] };
 
 /** Record an asset's credit, or several (once per credit, in build order). */
 function credit(credits) {
@@ -1018,117 +1012,6 @@ async function buildTexture(cfg) {
   console.log(`  ${cfg.name}: ${(buf.length / 1024).toFixed(0)} KB → ${out}`);
 }
 
-// --- Radiance .hdr (RGBE) reading and writing --------------------------------
-
-function readHdr(buf) {
-  let pos = 0;
-  const line = () => {
-    const end = buf.indexOf(10, pos);
-    const s = buf.toString('latin1', pos, end);
-    pos = end + 1;
-    return s;
-  };
-  if (!line().startsWith('#?')) throw new Error('not a Radiance HDR file');
-  while (line() !== '');
-  const m = /-Y (\d+) \+X (\d+)/.exec(line());
-  if (!m) throw new Error('unsupported HDR orientation');
-  const height = Number(m[1]);
-  const width = Number(m[2]);
-  const rgbe = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    const row = y * width * 4;
-    if (buf[pos] === 2 && buf[pos + 1] === 2 && ((buf[pos + 2] << 8) | buf[pos + 3]) === width) {
-      pos += 4;
-      for (let c = 0; c < 4; c++) {
-        for (let x = 0; x < width; ) {
-          let count = buf[pos++];
-          if (count > 128) {
-            count -= 128;
-            const v = buf[pos++];
-            for (let k = 0; k < count; k++) rgbe[row + (x++) * 4 + c] = v;
-          } else {
-            for (let k = 0; k < count; k++) rgbe[row + (x++) * 4 + c] = buf[pos++];
-          }
-        }
-      }
-    } else {
-      rgbe.set(buf.subarray(pos, pos + width * 4), row);
-      pos += width * 4;
-    }
-  }
-  const rgb = new Float32Array(width * height * 3);
-  for (let i = 0, j = 0; i < rgbe.length; i += 4, j += 3) {
-    const e = rgbe[i + 3];
-    const f = e ? 2 ** (e - 136) : 0;
-    rgb[j] = rgbe[i] * f;
-    rgb[j + 1] = rgbe[i + 1] * f;
-    rgb[j + 2] = rgbe[i + 2] * f;
-  }
-  return { width, height, rgb };
-}
-
-function writeHdr(img) {
-  const header = Buffer.from(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${img.height} +X ${img.width}\n`, 'latin1');
-  const out = Buffer.alloc(img.width * img.height * 4);
-  for (let i = 0, j = 0; j < img.rgb.length; i += 4, j += 3) {
-    const max = Math.max(img.rgb[j], img.rgb[j + 1], img.rgb[j + 2]);
-    if (max < 1e-32) continue;
-    const e = Math.floor(Math.log2(max)) + 1;
-    const v = 256 / 2 ** e;
-    out[i] = Math.min(255, img.rgb[j] * v);
-    out[i + 1] = Math.min(255, img.rgb[j + 1] * v);
-    out[i + 2] = Math.min(255, img.rgb[j + 2] * v);
-    out[i + 3] = e + 128;
-  }
-  return Buffer.concat([header, out]);
-}
-
-async function buildEnvironment(cfg) {
-  const src = join(SRC, cfg.src);
-  if (!existsSync(src)) {
-    console.warn(`  ! skipped ${cfg.name}: ${src} not found`);
-    return;
-  }
-  const { readFileSync } = await import('node:fs');
-  let img = readHdr(readFileSync(src));
-  // Box-filter down to the target width.
-  while (img.width > cfg.width) {
-    const w = img.width >> 1;
-    const h = img.height >> 1;
-    const rgb = new Float32Array(w * h * 3);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        for (let c = 0; c < 3; c++) {
-          const at = (yy, xx) => img.rgb[(yy * img.width + xx) * 3 + c];
-          rgb[(y * w + x) * 3 + c] = (at(2 * y, 2 * x) + at(2 * y, 2 * x + 1) + at(2 * y + 1, 2 * x) + at(2 * y + 1, 2 * x + 1)) / 4;
-        }
-      }
-    }
-    img = { width: w, height: h, rgb };
-  }
-  // Find the sun (brightest pixel) so the game can line it up with its own sun.
-  let best = 0;
-  let bi = 0;
-  for (let i = 0; i < img.rgb.length; i += 3) {
-    const lum = img.rgb[i] * 0.2126 + img.rgb[i + 1] * 0.7152 + img.rgb[i + 2] * 0.0722;
-    if (lum > best) {
-      best = lum;
-      bi = i / 3;
-    }
-  }
-  const u = ((bi % img.width) + 0.5) / img.width;
-  const v = 1 - (Math.floor(bi / img.width) + 0.5) / img.height;
-  const azimuth = (u - 0.5) * Math.PI * 2; // three.js equirect: atan2(dir.z, dir.x)
-  const elevation = (v - 0.5) * Math.PI;
-  const out = join(OUT, 'env', `${cfg.name}.hdr`);
-  mkdirSync(dirname(out), { recursive: true });
-  const buf = writeHdr(img);
-  writeFileSync(out, buf);
-  manifest.environment = { url: `env/${cfg.name}.hdr`, sunAzimuth: +azimuth.toFixed(4), sunElevation: +elevation.toFixed(4) };
-  credit(cfg.credit);
-  console.log(`  ${cfg.name}: ${img.width}×${img.height}, ${(buf.length / 1024).toFixed(0)} KB, sun at ${((azimuth * 180) / Math.PI).toFixed(0)}° / ${((elevation * 180) / Math.PI).toFixed(0)}° → ${out}`);
-}
-
 await MeshoptSimplifier.ready;
 await MeshoptEncoder.ready;
 // `npm run assets -- boulder character` rebuilds only what's named, keeping the rest.
@@ -1145,10 +1028,6 @@ console.log('Models');
 for (const m of MODELS) if (wanted(m.name)) await buildModel(m);
 console.log('Textures');
 for (const t of TEXTURES) if (wanted(t.name)) await buildTexture(t);
-if (wanted('environment')) {
-  console.log('Environment');
-  await buildEnvironment(ENVIRONMENT);
-}
 if (wanted('character')) {
   console.log('Character');
   manifest.character = (await buildCharacter(io, SRC, OUT, credit)) ?? undefined;

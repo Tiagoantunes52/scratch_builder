@@ -219,11 +219,7 @@
       ]
     }
   },
-  "environment": {
-    "url": "env/environment.hdr",
-    "sunAzimuth": 0.632,
-    "sunElevation": 0.8283
-  },
+  "environment": null,
   "credits": [
     {
       "source": "Poly Haven",
@@ -301,13 +297,6 @@
       "usedFor": "Grassland"
     },
     {
-      "source": "Poly Haven",
-      "licence": "CC0",
-      "title": "Quarry 02 (HDR)",
-      "url": "https://polyhaven.com/a/quarry_02",
-      "usedFor": "Daytime lighting"
-    },
-    {
       "title": "Universal Base Characters",
       "author": "Quaternius",
       "source": "quaternius.com",
@@ -324,7 +313,7 @@
       "usedFor": "Player animations"
     },
     {
-      "title": "Plant Series – Palm Tree",
+      "title": "Plant Series \u2013 Palm Tree",
       "author": "Luigi Maria di Silvestre (UPWARD / Spazio Silvestre)",
       "source": "Sketchfab",
       "url": "https://sketchfab.com/3d-models/plant-series-palm-tree-e8c0ea53410947b0b7f20d33702f4098",

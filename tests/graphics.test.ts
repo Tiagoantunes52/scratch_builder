@@ -138,3 +138,35 @@ describe('Automatic resolution', () => {
     expect(g.frame(5000)).toBe(false);
   });
 });
+
+describe('Sky light', () => {
+  it('is redone only after the sun has moved, with drawing and blurring on separate frames', async () => {
+    const THREE = await import('three');
+    const { DayNightRig } = await import('../src/world/Sky');
+    const scene = new THREE.Scene();
+    const rig = new DayNightRig(scene);
+    const calls: string[] = [];
+    const rigAny = rig as unknown as { skyCamera: { update: () => void }; blur: () => void; skyLight: unknown };
+    rigAny.skyCamera.update = () => calls.push('draw');
+    rigAny.blur = function (this: { skyLight: unknown }) {
+      calls.push('blur');
+      this.skyLight = {};
+    };
+    const renderer = {} as never;
+    const frame = (hours: number) => {
+      rig.update(hours, new THREE.Vector3());
+      rig.updateLight(renderer, scene);
+    };
+    frame(9); // first: both at once
+    expect(calls).toEqual(['draw', 'blur']);
+    frame(9.001);
+    expect(calls.length).toBe(2);
+    // The sun moves about 0.24° per game minute: half an hour later is plenty.
+    frame(9.5);
+    expect(calls).toEqual(['draw', 'blur', 'draw']);
+    frame(9.5);
+    expect(calls).toEqual(['draw', 'blur', 'draw', 'blur']);
+    frame(9.5);
+    expect(calls.length).toBe(4);
+  });
+});

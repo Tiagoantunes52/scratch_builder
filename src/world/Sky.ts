@@ -58,8 +58,15 @@ export interface SkyWeather {
 }
 
 const WHITE = new THREE.Color(1, 1, 1);
-/** Sunlight thrown back up by the bright ground: what keeps trunks and the undersides of leaves from going black. */
-const BOUNCE = 3.2;
+/** The ground's average colour, as the sky light sees it: sand and greenery. */
+const GROUND_ALBEDO = new THREE.Color(0.34, 0.32, 0.22);
+/** Only the sky dome is on this layer: it's what the sky light is made from. */
+const SKY_LAYER = 4;
+/** Redo the sky light when the sun has moved this far (radians), or the clouds changed this much. */
+const RELIGHT_ANGLE = 0.025;
+const RELIGHT_CLOUDS = 0.04;
+/** How much of the dome's light reaches the scene. */
+const SKY_LIGHT = 0.6;
 const UP = new THREE.Vector3(0, 1, 0);
 const CELESTIAL_POLE = new THREE.Vector3(0, 0.26, -1).normalize();
 const SUNRISE = 5.4;
@@ -77,6 +84,7 @@ const skyFragment = /* glsl */ `
   uniform float uTime;
   uniform sampler2D uStarMap;
   uniform mat3 uStarTurn;
+  uniform vec3 uGround;
   varying vec3 vDir;
   ${SKY_GLSL}
   vec3 stars(vec3 d) {
@@ -90,7 +98,8 @@ const skyFragment = /* glsl */ `
   void main() {
     vec3 d = normalize(vDir);
     vec3 col = skyGradient(d);
-    col = mix(col, uHorizon * 0.55, smoothstep(0.0, -0.25, d.y));
+    // Below the horizon: the sunlit ground. Only the sky light (DayNightRig.updateLight) sees it.
+    col = mix(col, uGround, smoothstep(0.0, -0.12, d.y));
     col += stars(d);
     float s = max(dot(d, uSunDir), 0.0);
     col += uSunColor * smoothstep(0.9993, 0.9997, s) * 12.0 * step(0.0, uSunDir.y + 0.03);
@@ -127,8 +136,15 @@ export class DayNightRig {
   readonly lightTint = new THREE.Color(1, 1, 1);
   /** 0 at night, 1 in full day. */
   daylight = 1;
-  /** Image-based lighting from an HDR photo, when one is loaded. */
-  private env: { azimuth: number; scene: THREE.Scene } | null = null;
+  /** The sky as light from all around, made from the dome itself (see updateLight). */
+  private readonly skyCube = new THREE.WebGLCubeRenderTarget(32, { type: THREE.HalfFloatType });
+  private readonly skyCamera = new THREE.CubeCamera(1, 2000, this.skyCube);
+  private skyLight: THREE.WebGLRenderTarget | null = null;
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private readonly litFor = { sun: new THREE.Vector3(0, -1, 0), clouds: -1 };
+  /** The cube is drawn, and waits for its blur on the next frame. */
+  private blurNext = false;
+  private readonly ground = { value: new THREE.Color() };
 
   private readonly stars = { uStarMap: { value: null as THREE.Texture | null }, uStarTurn: { value: new THREE.Matrix3() } };
   private key = { a: new THREE.Color(), b: new THREE.Color() };
@@ -140,11 +156,13 @@ export class DayNightRig {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { ...skyUniforms, ...this.stars },
+      uniforms: { ...skyUniforms, ...this.stars, uGround: this.ground },
     });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(1200, 32, 16), skyMat);
     dome.renderOrder = -10;
     dome.frustumCulled = false;
+    dome.layers.enable(SKY_LAYER);
+    this.skyCamera.layers.set(SKY_LAYER);
     this.group.add(dome);
 
     scene.add(this.group);
@@ -160,12 +178,36 @@ export class DayNightRig {
   }
 
   /**
-   * Light the scene from an HDR environment by day. It takes over most of the
-   * ambient light, and is turned to keep its photographed sun where ours is.
+   * Light the scene with the sky itself: its colours, clouds and the sunlit
+   * ground below the horizon, blurred into ambient light. Redone only when
+   * the sun or the clouds have changed enough to notice: about every 6 s
+   * while the sun moves. Drawing the cube (≈2 ms) and blurring it (≈3–4 ms)
+   * happen on different frames, so neither costs a whole frame.
    */
-  useEnvironment(scene: THREE.Scene, envMap: THREE.Texture, sunAzimuth: number): void {
-    scene.environment = envMap;
-    this.env = { azimuth: sunAzimuth, scene };
+  updateLight(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+    if (this.blurNext) {
+      this.blurNext = false;
+      this.blur(renderer, scene);
+      return;
+    }
+    const clouds = skyUniforms.uCloudiness.value;
+    if (this.litFor.sun.angleTo(this.sunDir) < RELIGHT_ANGLE && Math.abs(this.litFor.clouds - clouds) < RELIGHT_CLOUDS) return;
+    this.litFor.sun.copy(this.sunDir);
+    this.litFor.clouds = clouds;
+    this.skyCamera.position.copy(this.group.position);
+    this.skyCamera.update(renderer, scene);
+    // The first time, straight away: the scene has no sky light yet.
+    if (this.skyLight) this.blurNext = true;
+    else this.blur(renderer, scene);
+  }
+
+  private blur(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+    this.pmrem ??= new THREE.PMREMGenerator(renderer);
+    // Reuses its buffer (typed as a cube target, but any target works).
+    this.skyLight = this.pmrem.fromCubemap(this.skyCube.texture, this.skyLight as THREE.WebGLCubeRenderTarget | null);
+    scene.environment = this.skyLight.texture;
+    // The dome is brighter than a real sky next to our sun; this keeps shade deep enough.
+    scene.environmentIntensity = SKY_LIGHT;
   }
 
   /** Show the real night sky; without a map there are no stars. */
@@ -235,9 +277,11 @@ export class DayNightRig {
     moonDir.normalize();
 
     this.daylight = smoothstep(-0.08, 0.25, this.sunDir.y);
-    // By day the sky photo gives much of the ambient light; at night this light is on its own.
-    if (this.env) this.hemi.intensity *= lerp(1, 0.5, this.daylight);
-    this.hemi.groundColor.multiplyScalar(1 + BOUNCE * smoothstep(0, 0.7, this.sunDir.y) * (1 - 0.8 * clouds));
+    // By day the sky light does this; at night, with only stars to give it, this light takes over.
+    this.hemi.intensity *= 1 - this.daylight;
+    // What the sky light sees below the horizon: ground lit by the sun and the sky.
+    const sunUp = Math.max(0, this.sunDir.y) * (k0.sunI + (k1.sunI - k0.sunI) * t) * (1 - 0.7 * clouds);
+    this.ground.value.copy(this.sunColor).multiplyScalar(sunUp / Math.PI).add(this.key.b.copy(u.uZenith.value).lerp(u.uHorizon.value, 0.5).multiplyScalar(0.8)).multiply(GROUND_ALBEDO);
     const night = 1 - this.daylight;
     u.uSunDir.value.copy(this.sunDir);
     u.uSunColor.value.copy(this.sunColor);
@@ -256,13 +300,7 @@ export class DayNightRig {
     const horizonFade = smoothstep(0.0, 0.15, this.lightDir.y);
     this.sun.color.copy(this.sunColor);
     this.sun.intensity = (k0.sunI + (k1.sunI - k0.sunI) * t) * horizonFade;
-    if (this.env) {
-      this.sun.intensity *= 1.05;
-      const s = this.env.scene;
-      // Bright by day, faint and tinted by the time-of-day colour otherwise.
-      s.environmentIntensity = (0.002 + 0.418 * this.daylight) * (1 - 0.15 * clouds);
-      if (this.sunDir.y > -0.1) s.environmentRotation.y = this.env.azimuth - Math.atan2(this.sunDir.z, this.sunDir.x);
-    }
+    this.sun.intensity *= 1.05;
 
     // Only the direction counts: the cascades follow the camera by themselves.
     this.sun.position.copy(this.lightDir);
