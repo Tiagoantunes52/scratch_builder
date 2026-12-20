@@ -5,7 +5,7 @@ export const BUILDABLES: BuildableDef[] = [
     id: 'campfire',
     name: 'Campfire',
     icon: '🔥',
-    description: 'Light at night and a place to cook.',
+    description: 'Light at night and a place to cook. Rain puts it out, unless it burns under a lean-to.',
     cost: [
       { item: 'stone', count: 5 },
       { item: 'stick', count: 3 },
@@ -13,6 +13,10 @@ export const BUILDABLES: BuildableDef[] = [
     placement: 'free',
     model: 'campfire',
     station: 'campfire',
+    relight: [
+      { item: 'stick', count: 2 },
+      { item: 'fiber', count: 1 },
+    ],
   },
   {
     id: 'lean_to',
@@ -26,6 +30,23 @@ export const BUILDABLES: BuildableDef[] = [
     ],
     placement: 'free',
     model: 'lean_to',
+  },
+  {
+    id: 'rain_catcher',
+    name: 'Rain Catcher',
+    icon: '🪣',
+    description: 'Palm leaves that funnel rain into a hollow log. Needs open sky.',
+    cost: [
+      { item: 'palm_log', count: 1 },
+      { item: 'stick', count: 3 },
+      { item: 'palm_frond', count: 4 },
+      { item: 'cordage', count: 2 },
+    ],
+    placement: 'free',
+    model: 'rain_catcher',
+    // About a game hour and a half of heavy rain fills it.
+    rainwater: { capacity: 5, perHour: 3.5, thirst: 30 },
+    requires: 'first_shelter',
   },
   {
     id: 'platform',

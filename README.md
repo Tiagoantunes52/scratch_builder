@@ -61,7 +61,9 @@ In the browser console, `__game` is the running game and `__tokens` the service 
 - **Physics engine** (Rapier): solid buildings, trees and rocks, slopes too steep to walk up, and steps you can climb.
 - **Needs**: hunger and thirst drain slowly. If they run out you lose health, and at zero you collapse and wake up at home the next morning. Nothing is lost.
 - **Gathering** with tool tiers: bare hands → stone axe (palms, cabbage trees) → flint axe (hardwood) and flint spear (fishing). Cabbage trees on the grassland and at the jungle edge are a rich source of plant fiber.
-- **Crafting**, including recipes that need a campfire nearby.
+- **Crafting**, including recipes that need a burning campfire nearby.
+- **Rain puts campfires out**, also while you sleep. Lighting one again takes 2 sticks and 1 plant fiber, and has to wait until it's dry. A fire inside a lean-to keeps burning.
+- **Rain catchers** fill up in the rain, so you can live far from the spring.
 - **Building**: a campfire and a lean-to placed anywhere, plus grid-snapped **stilt platforms** (they work over shallow water), log walls, doorways, thatch roofs and steps. Pieces snap to each other, and removing a piece refunds half its cost.
 - **Milestones** that guide you (the current one is shown top-left), unlock content, and fire an event future puzzles can hook into.
 - **An animated character** you can dress up (Menu → Character): two bodies, five hair styles, skin tones, hair colour, and the colours of a T-shirt and shorts. It runs, sprints, jumps and swims; chops with an axe in hand, strikes flint off the rocks with a hammerstone, kneels to craft and to drink, bends to pick things up, and stabs at fish with a spear.
@@ -239,6 +241,7 @@ three.js's ready-made ambient occlusion (`GTAOPass`) ignores cut-out leaves and 
 - `forecast.ts` works it out from the island's seed and the game time alone, so it's the same after loading or sleeping, and saves don't store it. Change how often it rains with the thresholds there.
 - It drives the sky, cloud shadows and fog (`Sky.ts`, `groundLight.ts`), wet surfaces (`applyGroundLight`), wind in plants (`uGale`), wave height (`seaState` in `waves.ts`, shared by the water shader and swimming) and the sound mix.
 - Rain and splashes (`world/Rain.ts`) are placed by the GPU around the camera. `building.roofs()` lists the spots that stay dry.
+- `weather.rainAt(hours)` gives the rain at any game time. Fires and rain catchers use it (`modules/building/rain.ts`) to catch up after a long sleep. What relighting costs is `relight` in `content/buildables.ts`.
 - Lightning is one soft swell per strike, on purpose: rapid flashing can trigger seizures.
 
 ### Sound
@@ -300,7 +303,7 @@ Add it to `createModules()`. Nothing else needs to change. A puzzle can pause th
 
 ## Ideas for next steps
 
-- Storms that damage buildings and put out campfires; collecting rainwater; durability for tools and pieces
+- Storms that damage buildings; durability for tools and pieces
 - Floating items and a raft, using `surfaceAt` for buoyancy
 - Farming (coconut sprouts, taro), clay and a kiln, more tool tiers
 - Raft or canoe to reach the neighbouring islets at low tide

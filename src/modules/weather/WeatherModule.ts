@@ -4,7 +4,7 @@ import { wetness } from '../../world/groundLight';
 import { sharedUniforms } from '../../world/materials';
 import { Rain } from '../../world/Rain';
 import { seaState } from '../../world/waves';
-import { CLEAR, forecast, type Forecast } from './forecast';
+import { forecast, type Forecast } from './forecast';
 
 /** Seconds of steady rain until everything is soaked, and until it's dry again. */
 const SOAK_SECONDS = 25;
@@ -44,17 +44,21 @@ export class WeatherModule implements GameModule, WeatherService {
     this.building = ctx.services.tryGet(Tokens.building);
     this.drops = new Rain(this.world.heightfield);
     ctx.scene.add(this.drops.group);
-    Object.assign(this, this.now());
+    Object.assign(this, this.at(this.time.totalHours));
     this.wetness = this.rain > 0.1 ? 1 : 0;
     this.apply();
   }
 
-  private now(): Forecast {
-    return this.fixed ?? forecast(this.ctx.state.seed, this.time.totalHours) ?? CLEAR;
+  private at(totalHours: number): Forecast {
+    return this.fixed ?? forecast(this.ctx.state.seed, totalHours);
+  }
+
+  rainAt(totalHours: number): number {
+    return this.at(totalHours).rain;
   }
 
   update(dt: number): void {
-    const { clouds, rain, storm } = this.now();
+    const { clouds, rain, storm } = this.at(this.time.totalHours);
     this.clouds = clouds;
     this.rain = rain;
     this.storm = storm;

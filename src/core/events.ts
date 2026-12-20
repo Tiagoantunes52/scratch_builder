@@ -14,6 +14,8 @@ export interface GameEvents {
   'node:action': { node: string; action: string; nodeId: number };
   'building:placed': { buildable: string; uid: number };
   'building:removed': { buildable: string; uid: number };
+  /** The rain put a fire out. */
+  'building:fireOut': { uid: number };
   'building:action': { buildable: string; action: string; uid: number };
 
   'progression:milestone': { id: string; title: string };

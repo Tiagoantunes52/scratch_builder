@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '../../core/rng';
+import { receiveGroundLight } from '../groundLight';
 import type { Shape } from '../Physics';
 import { createFlame } from './flame';
 import { getModel } from './registry';
@@ -28,6 +29,8 @@ export interface PieceBuild {
   colliders: Shape[];
   /** Flickering flame, animated by the building module. */
   fire?: THREE.Object3D;
+  /** Water in a basin; `bottom` and `top` are its height when empty and full. */
+  water?: { surface: THREE.Object3D; bottom: number; top: number };
 }
 
 export interface PieceConfig {
@@ -206,6 +209,75 @@ const campfire: PieceBuilder = (t) => {
   return { object: standing(group, t), colliders: [{ kind: 'circle', x: t.x, z: t.z, r: 0.55, yMin: t.y - 0.2, yMax: t.y + 0.45 }], fire };
 };
 
+/** A funnel of palm leaves on three poles, dripping into a hollowed log. */
+const rainCatcher: PieceBuilder = (t) => {
+  const rng = createRng(91);
+  const wood = new Timber(rng);
+  const rim = 0.62;
+  const rimY = 1.22;
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.5;
+    const top = v3(Math.cos(a) * rim * 0.98, rimY + 0.12, Math.sin(a) * rim * 0.98);
+    wood.log('bark', v3(Math.cos(a) * 0.74, -0.15, Math.sin(a) * 0.74), top, 0.036, 0.028);
+    const b = a + (Math.PI * 2) / 3;
+    wood.log('bark', v3(Math.cos(a) * rim, rimY, Math.sin(a) * rim), v3(Math.cos(b) * rim, rimY, Math.sin(b) * rim), 0.024, 0.02);
+    wood.lashing(v3(Math.cos(a) * rim, rimY, Math.sin(a) * rim), UP, 0.044, 4);
+  }
+  // Overlapping leaves, hung over the rim and sagging to the hole in the middle.
+  const leaves = 13;
+  for (let i = 0; i < leaves; i++) {
+    const a = (i / leaves) * Math.PI * 2;
+    const out = v3(Math.cos(a), 0, Math.sin(a));
+    const side = v3(-out.z, 0, out.x);
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    const rows = 5;
+    const tip = rim + 0.1 + rng() * 0.08;
+    for (let r = 0; r <= rows; r++) {
+      const s = r / rows;
+      const d = 0.05 + s * (tip - 0.05);
+      const y = 0.74 + 0.5 * Math.pow(Math.min(1, d / rim), 1.25) - Math.max(0, d - rim) * 0.9 + (i % 2) * 0.012;
+      const w = 0.035 + 0.17 * Math.sin(Math.PI * Math.min(0.92, 0.12 + s * 0.8));
+      for (const k of [-1, 0, 1]) {
+        pos.push(out.x * d + side.x * w * k, y + Math.abs(k) * 0.02, out.z * d + side.z * w * k);
+        uv.push(i * 0.37 + k * w, d);
+      }
+      if (r < rows) for (const k of [0, 1]) index.push(r * 3 + k, r * 3 + k + 3, r * 3 + k + 1, r * 3 + k + 1, r * 3 + k + 3, r * 3 + k + 4);
+    }
+    const leaf = new THREE.BufferGeometry();
+    leaf.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    leaf.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    leaf.setIndex(index);
+    leaf.computeVertexNormals();
+    wood.add('fibre', leaf, i % 3 ? '#7d9448' : '#95a052', 0.12);
+  }
+  // The basin: bark outside, pale wood inside and on the rim.
+  const r = 0.27;
+  const h = 0.42;
+  const uvMetres = (geo: THREE.BufferGeometry, across: number, along: number) => {
+    const attr = geo.getAttribute('uv');
+    for (let i = 0; i < attr.count; i++) attr.setXY(i, attr.getX(i) * across, attr.getY(i) * along);
+    return geo;
+  };
+  wood.add('roughBark', uvMetres(new THREE.CylinderGeometry(r, r * 1.04, h, 18, 1, true), Math.PI * 2 * r, h).translate(0, h / 2 - 0.03, 0), '#ffffff');
+  wood.add('plank', uvMetres(new THREE.CylinderGeometry(r * 0.8, r * 0.74, h - 0.08, 18, 1, true), 1.2, h).translate(0, h / 2 + 0.01, 0), '#8f6d47');
+  wood.add('plank', new THREE.RingGeometry(r * 0.8, r, 18).rotateX(-Math.PI / 2).translate(0, h - 0.03, 0), '#c9a877');
+  wood.add('plank', new THREE.CircleGeometry(r * 0.76, 18).rotateX(-Math.PI / 2).translate(0, 0.05, 0), '#6d5236');
+  const group = wood.build();
+
+  const surface = new THREE.Mesh(new THREE.CircleGeometry(r * 0.79, 20).rotateX(-Math.PI / 2), basinWater);
+  surface.userData.effect = true;
+  group.add(surface);
+  return {
+    object: standing(group, t),
+    colliders: [{ kind: 'circle', x: t.x, z: t.z, r: 0.6, yMin: t.y - 0.2, yMax: t.y + 1.2 }],
+    water: { surface, bottom: 0.07, top: h - 0.07 },
+  };
+};
+
+const basinWater = receiveGroundLight(new THREE.MeshStandardMaterial({ color: '#4f8a8c', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.86 }));
+
 /**
  * Lean-to: a ridge pole on two front posts, and a slope of palm thatch down to
  * the ground at the back (open at +Z). You can stand under the front half.
@@ -259,6 +331,7 @@ const BUILDERS: Record<string, PieceBuilder> = {
   roof,
   steps,
   campfire,
+  rain_catcher: rainCatcher,
   lean_to: leanTo,
 };
 
