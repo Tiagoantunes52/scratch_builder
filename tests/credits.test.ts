@@ -10,7 +10,8 @@ describe('Art credits', () => {
     expect(credits.length).toBeGreaterThan(10);
     for (const c of credits) {
       expect(c.source && c.usedFor, c.title).toBeTruthy();
-      expect(['CC0', 'CC BY', 'Fab Standard License'], c.title).toContain(c.licence);
+      // The repository is public, so only licences that allow sharing the files themselves.
+      expect(['CC0', 'CC BY'], c.title).toContain(c.licence);
       // Nothing left to look up.
       expect(Object.values(c).join(' '), c.title).not.toMatch(/to (check|fill in)/);
     }

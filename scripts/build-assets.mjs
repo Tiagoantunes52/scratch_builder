@@ -32,6 +32,8 @@ const OUT = 'public/assets';
  *   ratio    – target share of triangles for everything else, by part
  *              (keys match material or FBX part names; `default` otherwise).
  *   error    – how far simplification may move the surface (relative).
+ *   tone – (on the model) sharp `modulate` options for its colour; also makes it matt.
+ *   acrossSeams – (on the model) also simplify across texture seams, for scans with many of them.
  *
  * flatten   – the model is split over several nodes (e.g. crown and stem):
  *             bake their transforms and treat them as one model.
@@ -59,7 +61,6 @@ const OUT = 'public/assets';
  * `changes` is required for CC BY: say how the asset was modified.
  */
 const POLY_HAVEN = { source: 'Poly Haven', licence: 'CC0' };
-const MEGASCANS = { source: 'Quixel Megascans on Fab', url: 'https://www.fab.com', licence: 'Fab Standard License' };
 const CREDITS = {
   islandTree: { ...POLY_HAVEN, title: 'Island Tree 03', url: 'https://polyhaven.com/a/island_tree_03', usedFor: 'Hardwood trees, bark of building logs' },
   smallTree: { ...POLY_HAVEN, title: 'Tree Small 02', url: 'https://polyhaven.com/a/tree_small_02', usedFor: 'Hardwood trees, bark of building logs' },
@@ -97,20 +98,10 @@ const CREDITS = {
   aerialBeach: { ...POLY_HAVEN, title: 'Aerial Beach 01', url: 'https://polyhaven.com/a/aerial_beach_01', usedFor: 'Wet sand and lagoon floor' },
   leafyGrass: { ...POLY_HAVEN, title: 'Leafy Grass', url: 'https://polyhaven.com/a/leafy_grass', usedFor: 'Grassland' },
   soil: { ...POLY_HAVEN, title: 'Forest Leaves 03', url: 'https://polyhaven.com/a/forest_leaves_03', usedFor: 'Jungle floor' },
-  rock: { ...POLY_HAVEN, title: 'Cliff Side', url: 'https://polyhaven.com/a/cliff_side', usedFor: 'Rocky highlands and cliffs' },
+  cliff: { ...POLY_HAVEN, title: 'Cliff Side', url: 'https://polyhaven.com/a/cliff_side', usedFor: 'Rocky highlands and cliffs' },
   quarry: { ...POLY_HAVEN, title: 'Quarry 02 (HDR)', url: 'https://polyhaven.com/a/quarry_02', usedFor: 'Daytime lighting' },
-  quartzStone: { ...MEGASCANS, title: 'Historic Gemstone Mineral Quartz Stone Hard 02', usedFor: 'Flint outcrops' },
-  beachRock: { ...MEGASCANS, title: 'Beach Rock', usedFor: 'Loose stones, campfire rings, and rocks at the pond, spring and tide pools' },
-  forestHut: {
-    title: 'Forest Hut Free Prop',
-    author: 'EVOLVE Studio',
-    source: 'Fab',
-    url: 'https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f',
-    // Free in Fab's "Personal" tier; the "Professional" tier is paid.
-    licence: 'Fab Standard License',
-    usedFor: 'The hut you build as your first shelter',
-    changes: 'Converted from FBX, centred, given a second level of detail, textures resized and recompressed.',
-  },
+  boulder: { ...POLY_HAVEN, title: 'Boulder 01', url: 'https://polyhaven.com/a/boulder_01', usedFor: 'Flint outcrops' },
+  rock: { ...POLY_HAVEN, title: 'Rock 07', url: 'https://polyhaven.com/a/rock_07', usedFor: 'Loose stones, campfire rings, and rocks at the pond, spring and tide pools' },
   pondScene: {
     title: 'Low Poly Tree Scene Free',
     author: 'Nicholas 3D',
@@ -209,27 +200,30 @@ const MODELS = [
     ],
   },
   {
-    // Megascans "Quartz Stone" (≈20 cm, scaled up to a ≈2 m flint outcrop in bindings.ts).
-    // The file is Z-up and in centimetres, resting on its +Z side.
-    name: 'quartz_stone',
-    src: 'historic_gemstone_mineral_quartz_stone_hard_02_wlrmech_ue_mid/SM_wlrmech_tier_2.gltf',
-    credit: CREDITS.quartzStone,
+    // Poly Haven "Boulder 01" (1.3 × 1.8 × 1 m): the flint outcrops.
+    name: 'boulder',
+    // Its texture is cut into many small pieces, whose edges would stop simplification.
+    acrossSeams: true,
+    src: 'boulder_01_1k.gltf/boulder_01_1k.gltf',
+    credit: CREDITS.boulder,
+    // Brown in the scan; the island's rock is volcanic grey.
+    tone: { saturation: 0.16, brightness: 1 },
     textureSize: 1024,
-    transform: rotateX(90, 0.01),
     lods: [
-      { ratio: { default: 0.25 }, error: 0.01 },
-      { ratio: { default: 0.04 }, error: 0.05 },
+      { ratio: { default: 0.06 }, error: 0.01 },
+      { ratio: { default: 0.01 }, error: 0.04 },
     ],
   },
   {
-    // Megascans "Beach Rock" (≈40 cm): the decorative rocks around the pond.
-    // Its node carries the Z-up fix and centimetre scale, so bake it (flatten).
-    name: 'beach_rock',
-    src: 'beach_rock_wenoccks_ue_mid/wenoccks_tier_2.gltf',
-    credit: CREDITS.beachRock,
+    // Poly Haven "Rock 07" (32 cm, flat): loose stones, and rocks around the pond and tide pools.
+    name: 'rock',
+    src: 'rock_07_1k.gltf/rock_07_1k.gltf',
+    credit: CREDITS.rock,
+    tone: { saturation: 0.14, brightness: 1.7 },
     textureSize: 1024,
-    flatten: true,
-    lods: [{ ratio: { default: 0.6 }, error: 0.005 }],
+    // Turned to lie along x, and enlarged to 40 cm.
+    transform: [0, 0, -1.25, 0, 0, 1.25, 0, 0, 1.25, 0, 0, 0, 0, 0, 0, 1],
+    lods: [{ ratio: { default: 0.055 }, error: 0.01 }],
   },
   {
     // Poly Haven "Fern 02": four ferns (0.2–0.4 m). The frond shapes are geometry, so
@@ -285,35 +279,6 @@ const MODELS = [
     ],
   },
   {
-    // EVOLVE Studio "Forest Hut" (FBX, centimetres): a small A-frame of mossy planks,
-    // ≈2.9 × 2.2 × 1.6 m. Its own LOD1–3 meshes are skipped; ours are made from LOD0.
-    name: 'forest_hut',
-    src: 'foresthut_gameready_lods.fbx',
-    credit: CREDITS.forestHut,
-    textureSize: 2048,
-    // Centre the footprint on the origin (the file's pivot is at its front edge).
-    transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0.895, 1],
-    fbx: {
-      unitScale: 0.01,
-      parts: { ForestHut_LOD0: ['hut', 'hut'] },
-      ignore: /_LOD[1-3]$/,
-      materials: {
-        // A few planks have holes (the opacity map).
-        hut: {
-          color: 'foresthut_textures/ForestHut_Base_Color.png',
-          opacity: 'foresthut_textures/ForestHut_Opacity.png',
-          normal: 'foresthut_textures/ForestHut_Normal.png',
-          cutout: true,
-          roughness: 0.85,
-        },
-      },
-    },
-    lods: [
-      { ratio: { default: 1 }, error: 0.002 },
-      { ratio: { default: 0.15 }, error: 0.03 },
-    ],
-  },
-  {
     // "Plant Series – Palm Tree" (FBX): a fan palm, already light (≈3,400 triangles).
     // Its own bark came from Textures.com, whose terms are stricter, so a CC0 one replaces it.
     name: 'fan_palm',
@@ -361,8 +326,8 @@ const TEXTURES = [
   { name: 'seabed_color', credit: CREDITS.aerialBeach, src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_diff_4k.jpg', size: 1024 },
   { name: 'seabed_normal', credit: CREDITS.aerialBeach, src: 'aerial_beach_01_4k.gltf/textures/aerial_beach_01_nor_gl_4k.jpg', size: 1024 },
   // Poly Haven "Cliff Side" (1.8 m scan, strata run left to right): rocky highlands and cliffs.
-  { name: 'rock_color', credit: CREDITS.rock, src: 'cliff_side_2k/cliff_side_diff_2k.jpg', size: 2048 },
-  { name: 'rock_normal', credit: CREDITS.rock, src: 'cliff_side_2k/cliff_side_nor_gl_2k.jpg', size: 1024 },
+  { name: 'rock_color', credit: CREDITS.cliff, src: 'cliff_side_2k/cliff_side_diff_2k.jpg', size: 2048 },
+  { name: 'rock_normal', credit: CREDITS.cliff, src: 'cliff_side_2k/cliff_side_nor_gl_2k.jpg', size: 1024 },
   // Poly Haven "Forest Leaves 03" (2.3 m scan of leaf litter): jungle floor.
   { name: 'soil_color', credit: CREDITS.soil, src: 'forest_leaves_03_2k/forest_leaves_03_diff_2k.jpg', size: 1024 },
   { name: 'soil_normal', credit: CREDITS.soil, src: 'forest_leaves_03_2k/forest_leaves_03_nor_gl_2k.jpg', size: 1024 },
@@ -566,10 +531,10 @@ async function addLeafAlpha(texture) {
   texture.setImage(new Uint8Array(png)).setMimeType('image/png');
 }
 
-function simplify(m, ratio, error) {
+function simplify(m, ratio, error, acrossSeams) {
   if (ratio >= 1) return m;
   const target = Math.max(3, Math.floor((m.idx.length * ratio) / 3) * 3);
-  const [idx] = MeshoptSimplifier.simplify(m.idx, m.pos, 3, target, error, ['Prune']);
+  const [idx] = MeshoptSimplifier.simplify(m.idx, m.pos, 3, target, error, acrossSeams ? ['Prune', 'Permissive'] : ['Prune']);
   return { ...m, idx };
 }
 
@@ -821,7 +786,7 @@ async function buildModel(cfg) {
           m = leafCards(m, lod.foliage.keep, lod.foliage.scale, 1234 + li);
         } else {
           const key = Object.keys(lod.ratio).find((k) => k !== 'default' && partName.toLowerCase().includes(k));
-          m = simplify(m, lod.ratio[key ?? 'default'], lod.error);
+          m = simplify(m, lod.ratio[key ?? 'default'], lod.error, cfg.acrossSeams);
         }
         m = compact(m);
         tris += m.idx.length / 3;
@@ -844,6 +809,14 @@ async function buildModel(cfg) {
   for (const mat of root.listMaterials()) {
     const tex = mat.getAlphaMode() === 'MASK' ? mat.getBaseColorTexture() : null;
     if (tex) cutouts.set(tex, tex.getImage());
+  }
+  if (cfg.tone) {
+    for (const mat of doc.getRoot().listMaterials()) {
+      const tex = mat.getBaseColorTexture();
+      tex.setImage(new Uint8Array(await sharp(Buffer.from(tex.getImage())).modulate(cfg.tone).png().toBuffer())).setMimeType('image/png');
+      // Scans often come out too glossy for dry stone; rain adds its own shine in the game.
+      mat.setMetallicRoughnessTexture(null).setMetallicFactor(0).setRoughnessFactor(0.88);
+    }
   }
   await doc.transform(
     prune(),
@@ -1033,13 +1006,14 @@ async function buildEnvironment(cfg) {
 
 await MeshoptSimplifier.ready;
 await MeshoptEncoder.ready;
-// `npm run assets -- forest_hut character` rebuilds only what's named, keeping the rest.
+// `npm run assets -- boulder character` rebuilds only what's named, keeping the rest.
 const only = process.argv.slice(2);
 const wanted = (name) => !only.length || only.includes(name);
 if (only.length) {
   Object.assign(manifest, JSON.parse(readFileSync(join(OUT, 'assets.json'), 'utf8')));
   // Credits follow CREDITS even for what isn't rebuilt: new wording comes through, dropped assets go.
   const known = new Map([...Object.values(CREDITS), ...Object.values(CHARACTER.credits)].map((c) => [c.title, c]));
+  for (const name of Object.keys(manifest.models)) if (!MODELS.some((m) => m.name === name)) delete manifest.models[name];
   manifest.credits = manifest.credits.filter((c) => known.has(c.title)).map((c) => ({ ...known.get(c.title) }));
 }
 console.log('Models');
@@ -1076,15 +1050,6 @@ function creditsMarkdown(credits) {
   ];
   const has = (licence) => credits.some((c) => c.licence === licence);
   if (has('CC0')) out.push('CC0 assets need no attribution; Poly Haven appreciates a link.', '');
-  if (has('Fab Standard License')) {
-    out.push(
-      'Assets under the Fab Standard License may be built into the game, but not given away',
-      'on their own. Fab allows sharing the files through a private repository; a public one',
-      "offers them to everyone. Check Fab's terms (https://www.fab.com/eula) before publishing,",
-      'or swap these assets for CC0 ones (Poly Haven and ambientCG have similar ones).',
-      '',
-    );
-  }
   const ccBy = credits.filter((c) => c.licence === 'CC BY');
   if (ccBy.length) {
     out.push(

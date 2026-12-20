@@ -189,8 +189,8 @@ export class Timber {
  * One slope of shaggy thatch: overlapping rows of hanging leaf strips on the
  * triangle or trapezoid between an eave and a ridge of the given half widths.
  */
-export function thatchSlope(timber: Timber, rng: Rng, opts: { eaveHalf: number; ridgeHalf: number; run: number; rise: number; rows: number; place: THREE.Matrix4 }): void {
-  const { eaveHalf, ridgeHalf, run, rise, rows, place } = opts;
+export function thatchSlope(timber: Timber, rng: Rng, opts: { eaveHalf: number; ridgeHalf: number; run: number; rise: number; rows: number; place: THREE.Matrix4; colors?: [main: string, other: string] }): void {
+  const { eaveHalf, ridgeHalf, run, rise, rows, place, colors = ['#cdb072', '#a3894f'] } = opts;
   const down = new THREE.Vector3(0, -rise, run).normalize();
   const out = new THREE.Vector3(0, run, rise).normalize();
   const slope = Math.hypot(run, rise);
@@ -216,7 +216,7 @@ export function thatchSlope(timber: Timber, rng: Rng, opts: { eaveHalf: number; 
       const u = rng() * 3;
       geo.setAttribute('uv', new THREE.Float32BufferAttribute([u, len, u + 0.02, 0, u + 0.1, len, u + 0.02, 0, u + 0.08, 0, u + 0.1, len], 2));
       geo.computeVertexNormals();
-      timber.add('fibre', geo.applyMatrix4(place), rng() < 0.2 ? '#a3894f' : '#cdb072', 0.2);
+      timber.add('fibre', geo.applyMatrix4(place), rng() < 0.2 ? colors[1] : colors[0], 0.2);
     }
   }
 }

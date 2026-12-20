@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import { createRng } from '../../core/rng';
 import { receiveGroundLight } from '../groundLight';
-import { propMaterial } from '../materials';
 import type { Shape } from '../Physics';
 import { createFlame } from './flame';
-import { getModel, hasModel } from './registry';
+import { getModel } from './registry';
 import { Timber, thatchSlope } from './timber';
-import { beam, merge, paint, place } from './util';
 
 /** Placement data a piece is built from (also what gets saved). */
 export interface PieceTransform {
@@ -42,17 +40,6 @@ export interface PieceConfig {
 
 type PieceBuilder = (t: PieceTransform, cfg: PieceConfig) => PieceBuild;
 
-const WOOD = '#a1855f';
-const WOOD_DARK = '#6b4a32';
-
-function meshOf(geo: THREE.BufferGeometry, t: PieceTransform): THREE.Mesh {
-  const mesh = new THREE.Mesh(geo, propMaterial(0));
-  mesh.position.set(t.x, t.y, t.z);
-  mesh.rotation.y = t.rot;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
-}
 
 /** Axis-aligned box from a local-space box (rotations are multiples of 90°). */
 function aabb(t: PieceTransform, minX: number, maxX: number, minY: number, maxY: number, minZ: number, maxZ: number): Shape {
@@ -291,84 +278,51 @@ const rainCatcher: PieceBuilder = (t) => {
 
 const basinWater = receiveGroundLight(new THREE.MeshStandardMaterial({ color: '#4f8a8c', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.86 }));
 
-/** Model key a loaded asset can bind to, to replace the lean-to's placeholder (see assets/bindings.ts). */
-export const LEAN_TO_ASSET = 'lean_to_asset';
-
 /**
- * Lean-to: a ridge pole on two front posts, sloping down to the ground at the
- * back (open at +Z). Uses the bound asset when it loaded, else a placeholder
- * of the same size and shape.
+ * Lean-to: a ridge pole on two front posts, and a slope of palm thatch down to
+ * the ground at the back (open at +Z). You can stand under the front half.
  */
-const leanTo: PieceBuilder = (t) => (hasModel(LEAN_TO_ASSET) ? leanToFromAsset(t) : leanToPlaceholder(t));
-
-function leanToFromAsset(t: PieceTransform): PieceBuild {
-  const model = getModel(LEAN_TO_ASSET);
-  const lod = new THREE.LOD();
-  model.lods.forEach((level, i) => {
-    const group = new THREE.Group();
-    for (const part of level.parts) {
-      // Shared with every other lean-to: never disposed with the piece.
-      part.geometry.userData.shared = true;
-      const mesh = new THREE.Mesh(part.geometry, part.material);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-    }
-    lod.addLevel(group, i === 0 ? 0 : model.lods[i - 1].maxDistance);
-  });
-  lod.position.set(t.x, t.y, t.z);
-  lod.rotation.y = t.rot;
-  // Front posts, and the low back of the slope (you can stand under the front half).
+const leanTo: PieceBuilder = (t) => {
+  const rng = createRng(81);
+  const wood = new Timber(rng);
+  const half = 1.6;
+  const ridgeY = 1.78;
+  const ridgeZ = 1.1;
+  const run = 2.4;
+  const at = (x: number, s: number, off = 0) => v3(x, ridgeY * (1 - s) + off, ridgeZ - run * s);
+  for (const x of [-half, half]) {
+    wood.log('roughBark', v3(x, -0.3, ridgeZ), v3(x, ridgeY + 0.16, ridgeZ), 0.066, 0.052);
+    wood.lashing(v3(x, ridgeY, ridgeZ), v3(1, 0, 0), 0.075, 6);
+  }
+  wood.log('bark', v3(-half - 0.22, ridgeY, ridgeZ), v3(half + 0.22, ridgeY, ridgeZ), 0.05, 0.043);
+  // Rafters down the slope, with battens across them for the thatch.
+  for (const x of [-1.5, -0.75, 0, 0.75, 1.5]) wood.log('bark', at(x, -0.07, 0.05), at(x, 1.02, 0), 0.034, 0.028);
+  for (const s of [0.25, 0.5, 0.75]) wood.log('bark', at(-half - 0.05, s, 0.06), at(half + 0.05, s, 0.06), 0.022, 0.02);
+  // Dark backing, so the sky doesn't show between the leaves.
+  const lining = new THREE.PlaneGeometry(half * 2 + 0.1, Math.hypot(run, ridgeY) * 0.98);
+  lining.applyMatrix4(new THREE.Matrix4().makeRotationX(-Math.PI / 2 - Math.atan2(ridgeY, run)).setPosition(at(0, 0.5, 0.09)));
+  wood.add('fibre', lining, '#6f6238');
+  const place = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(0, 0.08, ridgeZ);
+  thatchSlope(wood, rng, { eaveHalf: half + 0.12, ridgeHalf: half + 0.12, run, rise: ridgeY, rows: 12, place, colors: ['#a59a58', '#7f8a45'] });
+  // A bed of leaves.
+  for (let i = 0; i < 70; i++) {
+    const strip = new THREE.PlaneGeometry(0.07 + rng() * 0.05, 0.6 + rng() * 0.35).rotateX(-Math.PI / 2);
+    strip.rotateY(Math.PI / 2 + (rng() - 0.5) * 0.9).translate((rng() - 0.5) * 1.5, 0.035 + i * 0.0006, 0.35 + (rng() - 0.5) * 0.8);
+    wood.add('fibre', strip, rng() < 0.6 ? '#a89a5c' : '#8b8a4b', 0.2);
+  }
+  // Front posts, and the low back of the slope.
   const colliders: Shape[] = [];
   for (const [lx, lz, r, h] of [
-    [-1.6, 1.1, 0.1, 1.9],
-    [1.6, 1.1, 0.1, 1.9],
+    [-half, ridgeZ, 0.1, 1.9],
+    [half, ridgeZ, 0.1, 1.9],
     [-0.8, -1.0, 0.5, 0.75],
     [0.8, -1.0, 0.5, 0.75],
   ] as const) {
     const w = toWorld(t, lx, lz);
     colliders.push({ kind: 'circle', x: w.x, z: w.z, r, yMin: t.y - 0.2, yMax: t.y + h });
   }
-  return { object: lod, colliders };
-}
-
-function leanToPlaceholder(t: PieceTransform): PieceBuild {
-  const rng = createRng(81);
-  const parts: THREE.BufferGeometry[] = [];
-  const ridgeY = 1.7;
-  const ridgeZ = 0.8;
-  const backZ = -1.25;
-  for (const x of [-1.05, 1.05]) {
-    parts.push(paint(beam(new THREE.Vector3(x, -0.1, ridgeZ), new THREE.Vector3(x, ridgeY + 0.15, ridgeZ), 0.06, 0.05, 5), WOOD_DARK, 0.06, rng));
-  }
-  parts.push(paint(beam(new THREE.Vector3(-1.3, ridgeY, ridgeZ), new THREE.Vector3(1.3, ridgeY, ridgeZ), 0.055, 0.05, 5), WOOD, 0.06, rng));
-  for (const x of [-1.0, 0, 1.0]) {
-    parts.push(paint(beam(new THREE.Vector3(x, ridgeY + 0.05, ridgeZ + 0.15), new THREE.Vector3(x, 0, backZ), 0.04, 0.04, 4), WOOD, 0.06, rng));
-  }
-  // Thatch: overlapping rows of fronds down the slope.
-  const rows = 5;
-  const slopeLen = Math.hypot(ridgeY, ridgeZ - backZ);
-  const angle = Math.atan2(ridgeY, ridgeZ - backZ);
-  for (let r = 0; r < rows; r++) {
-    const f = (r + 0.5) / rows;
-    const y = ridgeY * (1 - f) + 0.08;
-    const z = ridgeZ - (ridgeZ - backZ) * f;
-    const row = place(new THREE.BoxGeometry(2.6, 0.06, slopeLen / rows + 0.18), [0, y, z], [angle, 0, 0]);
-    parts.push(paint(row, r % 2 ? '#7f9a46' : '#8ea64f', 0.12, rng));
-  }
-  parts.push(paint(place(new THREE.BoxGeometry(1.5, 0.07, 1.3), [0, 0.03, -0.15]), '#9a9a52', 0.1, rng));
-  const colliders: Shape[] = [];
-  for (const [lx, lz, r] of [
-    [-1.05, ridgeZ, 0.1],
-    [1.05, ridgeZ, 0.1],
-    [-0.6, -0.95, 0.45],
-    [0.6, -0.95, 0.45],
-  ] as const) {
-    const w = toWorld(t, lx, lz);
-    colliders.push({ kind: 'circle', x: w.x, z: w.z, r, yMin: t.y - 0.2, yMax: t.y + (r > 0.2 ? 0.7 : ridgeY) });
-  }
-  return { object: meshOf(merge(parts), t), colliders };
-}
+  return { object: standing(wood.build(), t), colliders };
+};
 
 const BUILDERS: Record<string, PieceBuilder> = {
   platform,

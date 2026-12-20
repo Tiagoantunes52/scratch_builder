@@ -136,7 +136,7 @@ Content refers to models **by name** (`palm`, `hardwood`, …). A name resolves 
 | What | Where |
 | ---- | ----- |
 | Generated models | `world/models/nature.ts`; building pieces in `world/models/pieces.ts`, from the logs, planks and thatch in `timber.ts` |
-| Which asset replaces which model | `src/assets/bindings.ts` (building pieces too: `lean_to_asset`) |
+| Which asset replaces which model | `src/assets/bindings.ts` |
 | Loading (with progress bar) | `src/assets/AssetLibrary.ts`, reads `public/assets/assets.json` |
 | Drawing many copies (chunks, LODs, culling) | `world/InstancedLayer.ts` |
 
@@ -147,8 +147,7 @@ Assets in use (see `public/assets/CREDITS.md` for sources and licences):
 - **Cordyline indivisa** (Fab, FBX) is the cabbage tree, with two levels of detail.
 - **Anthurium** and **Fern 02** (Poly Haven) are jungle undergrowth, in three and four variants.
 - **Coast Rocks 03** (Poly Haven) makes a few rocky patches at the waterline around the island. They're solid (a collider built from the rock's own shape, so you can climb onto them) but not resources.
-- **Quartz Stone** (Megascans), scaled up, is the flint outcrops in the highlands. **Beach Rock** (Megascans) is the rocks around the pond, the loose stones, campfire rings, and the rock of the spring and tide pools. Building logs reuse the two jungle trees' bark.
-- **Forest Hut Free Prop** (Fab, EVOLVE Studio) is the lean-to you build: a pole frame with a mossy, patched tarp, scaled up a little so you can stand under the front.
+- **Boulder 01** (Poly Haven) is the flint outcrops in the highlands. **Rock 07** (Poly Haven) is the rocks around the pond, the loose stones, campfire rings, and the rock of the spring and tide pools. Building logs reuse the two jungle trees' bark.
 - **Low Poly Tree Scene Free** (Sketchfab) dresses the pond: its grass tufts are the reeds at the water's edge, its two small trees stand around it, and its ground texture makes the muddy banks.
 - Terrain photo layers, each adding detail on top of the game's own colours:
   - **Ground092A** (ambientCG) on the beach, and **Aerial Beach 01** (Poly Haven) on the wet sand and lagoon floor.
@@ -165,7 +164,7 @@ Each terrain layer is optional: if its textures are missing, that ground keeps i
 
 Downloaded scans are far too heavy for a browser. The island tree alone is 2 million triangles and 4K textures. `scripts/build-assets.mjs` converts them into web-ready versions:
 
-- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the small tree from 2,062,000 to 14,500 and 1,200; the coconut palm from 164,600 to 8,500 and 2,800; the quartz stone from 6,700 to 2,800 and 1,200; the coastal rock from 813,000 to 24,400 and 3,250; the ferns from 800–2,400 to 650–1,700 and 80–240; the cabbage tree from 14,900 to 7,900 and 1,400; the fan palm from 3,400 to 2,350 and 780.
+- **Trees:** most leaves are replaced by textured cards, and the rest is simplified into two levels of detail. The island tree goes from 2,085,000 triangles to 23,700 near and 1,900 far; the small tree from 2,062,000 to 14,500 and 1,200; the coconut palm from 164,600 to 8,500 and 2,800; the boulder from 66,000 to 4,000 and 660; the coastal rock from 813,000 to 24,400 and 3,250; the ferns from 800–2,400 to 650–1,700 and 80–240; the cabbage tree from 14,900 to 7,900 and 1,400; the fan palm from 3,400 to 2,350 and 780.
 - **Awkward sources** are handled by options on the model's entry (documented above `MODELS`): `extract` takes named objects out of a whole scene, `flatten` merges a model split over several nodes, `transform` fixes a file that's lying on its side, in centimetres or off-centre, and `fbx.ignore` skips meshes such as a file's own LODs.
 - **FBX models** (from 3ds Max, Sketchfab, etc.) are converted to glTF on the way in. Their original materials don't carry over, so you name the colour, opacity and normal images for each material in the model's `fbx` entry (see the palm and cabbage tree in `MODELS`).
 - **Textures:** resized and converted to WebP. Normal maps must be OpenGL-style (Poly Haven and Megascans downloads already are, "ue" packs included); add `flipGreen: true` for a DirectX-style one.
@@ -182,7 +181,7 @@ cp ~/Downloads/*.hdr ~/Downloads/*.fbx .
 cd .. && npm run assets
 ```
 
-`npm run assets -- forest_hut character` rebuilds only the named models, textures or the character, and keeps the rest.
+`npm run assets -- boulder character` rebuilds only the named models, textures or the character, and keeps the rest.
 
 To add a new asset:
 

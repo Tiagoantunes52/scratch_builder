@@ -37,20 +37,6 @@
       ],
       "lods": 2
     },
-    "quartz_stone": {
-      "url": "models/quartz_stone.glb",
-      "variants": [
-        "quartz_stone"
-      ],
-      "lods": 2
-    },
-    "beach_rock": {
-      "url": "models/beach_rock.glb",
-      "variants": [
-        "beach_rock"
-      ],
-      "lods": 1
-    },
     "fern": {
       "url": "models/fern.glb",
       "variants": [
@@ -84,19 +70,26 @@
       ],
       "lods": 2
     },
-    "forest_hut": {
-      "url": "models/forest_hut.glb",
-      "variants": [
-        "forest_hut"
-      ],
-      "lods": 2
-    },
     "fan_palm": {
       "url": "models/fan_palm.glb",
       "variants": [
         "fan_palm"
       ],
       "lods": 2
+    },
+    "boulder": {
+      "url": "models/boulder.glb",
+      "variants": [
+        "boulder"
+      ],
+      "lods": 2
+    },
+    "rock": {
+      "url": "models/rock.glb",
+      "variants": [
+        "rock"
+      ],
+      "lods": 1
     }
   },
   "textures": {
@@ -235,20 +228,6 @@
       "changes": "Grass tufts, two trees and the ground texture taken out of the scene; textures resized and recompressed."
     },
     {
-      "source": "Quixel Megascans on Fab",
-      "url": "https://www.fab.com",
-      "licence": "Fab Standard License",
-      "title": "Historic Gemstone Mineral Quartz Stone Hard 02",
-      "usedFor": "Flint outcrops"
-    },
-    {
-      "source": "Quixel Megascans on Fab",
-      "url": "https://www.fab.com",
-      "licence": "Fab Standard License",
-      "title": "Beach Rock",
-      "usedFor": "Loose stones, campfire rings, and rocks at the pond, spring and tide pools"
-    },
-    {
       "source": "Poly Haven",
       "licence": "CC0",
       "title": "Fern 02",
@@ -277,15 +256,6 @@
       "licence": "CC BY",
       "usedFor": "Cabbage trees",
       "changes": "Converted from FBX, simplified into two levels of detail, textures resized and recompressed."
-    },
-    {
-      "title": "Forest Hut Free Prop",
-      "author": "EVOLVE Studio",
-      "source": "Fab",
-      "url": "https://www.fab.com/listings/0ca64173-1642-4ba6-b1e6-5882e105977f",
-      "licence": "Fab Standard License",
-      "usedFor": "The hut you build as your first shelter",
-      "changes": "Converted from FBX, centred, given a second level of detail, textures resized and recompressed."
     },
     {
       "source": "Poly Haven",
@@ -360,6 +330,20 @@
       "title": "Forest Leaves 03",
       "url": "https://polyhaven.com/a/forest_leaves_03",
       "usedFor": "Jungle floor"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Boulder 01",
+      "url": "https://polyhaven.com/a/boulder_01",
+      "usedFor": "Flint outcrops"
+    },
+    {
+      "source": "Poly Haven",
+      "licence": "CC0",
+      "title": "Rock 07",
+      "url": "https://polyhaven.com/a/rock_07",
+      "usedFor": "Loose stones, campfire rings, and rocks at the pond, spring and tide pools"
     }
   ],
   "character": {
