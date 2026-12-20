@@ -41,6 +41,8 @@ interface LivePiece {
   fire?: THREE.Object3D;
   light?: LightSource;
   unlight?: () => void;
+  /** Lets grass and plants grow back when the piece is removed. */
+  unclear?: () => void;
 }
 
 interface BuildingSave {
@@ -158,6 +160,7 @@ export class BuildingModule implements GameModule, BuildingService {
         this.grid.addRoof(record.cell![0], record.cell![1], record.uid);
         break;
       case 'free':
+        live.unclear = this.world.clearGround(record.x, record.z, def.id === 'lean_to' ? 2 : 0.85);
         break;
     }
 
@@ -202,6 +205,7 @@ export class BuildingModule implements GameModule, BuildingService {
     });
     live.colliders.forEach((id) => this.world.physics.remove(id));
     live.unlight?.();
+    live.unclear?.();
     this.grid.removePiece(uid);
     this.pieces.delete(uid);
     const frac = this.ctx.config.building.refundFraction;
@@ -310,7 +314,9 @@ export class BuildingModule implements GameModule, BuildingService {
       const build = buildPiece(def.model, { x: 0, y: 0, z: 0, rot: 0, params: this.relativeParams(pl) }, this.pieceCfg);
       const mat = valid ? ghostMaterials.valid : ghostMaterials.invalid;
       build.object.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
+        // Flames and the like aren't part of the preview.
+        if (o.userData.effect) o.visible = false;
+        else if (o instanceof THREE.Mesh) {
           o.material = mat;
           o.castShadow = false;
           o.receiveShadow = false;
@@ -407,7 +413,6 @@ export class BuildingModule implements GameModule, BuildingService {
       const k = p.record.uid * 1.7;
       const flicker = 0.85 + Math.sin(this.t * 13 + k) * 0.08 + Math.sin(this.t * 7.3 + k) * 0.07;
       p.fire.scale.set(1, flicker * (0.95 + Math.sin(this.t * 17 + k) * 0.08), 1);
-      p.fire.rotation.y = this.t * 0.6;
       p.light.intensity = (2 + 10 * night) * flicker;
     }
   }

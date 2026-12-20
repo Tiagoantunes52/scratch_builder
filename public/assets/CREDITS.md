@@ -5,12 +5,12 @@ The game shows the same list under Menu → Credits.
 
 | Asset | Author | Used for | Source | Licence |
 | ----- | ------ | -------- | ------ | ------- |
-| Island Tree 03 |  | Hardwood trees | [Poly Haven](https://polyhaven.com/a/island_tree_03) | CC0 |
-| Tree Small 02 |  | Hardwood trees | [Poly Haven](https://polyhaven.com/a/tree_small_02) | CC0 |
+| Island Tree 03 |  | Hardwood trees, bark of building logs | [Poly Haven](https://polyhaven.com/a/island_tree_03) | CC0 |
+| Tree Small 02 |  | Hardwood trees, bark of building logs | [Poly Haven](https://polyhaven.com/a/tree_small_02) | CC0 |
 | Coconut Palm (Cocos nucifera) | Peak and Tower | Palm trees | Flora library | CC BY |
 | Low Poly Tree Scene Free | Nicholas 3D | Reeds, shrubs and muddy banks around the pond | [Fab](https://www.fab.com/listings/38e872cc-bb49-4f70-b063-68bc92bbb57e) | licence to check |
 | Historic Gemstone Mineral Quartz Stone Hard 02 |  | Flint outcrops | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
-| Beach Rock |  | Rocks around the pond | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
+| Beach Rock |  | Loose stones, campfire rings, and rocks at the pond, spring and tide pools | [Quixel Megascans on Fab](https://www.fab.com) | Fab Standard License |
 | Fern 02 |  | Jungle ferns | [Poly Haven](https://polyhaven.com/a/fern_02) | CC0 |
 | Coast Rocks 03 |  | Rocky patches along the shore | [Poly Haven](https://polyhaven.com/a/coast_rocks_03) | CC0 |
 | Anthurium Botany 01 |  | Jungle undergrowth | [Poly Haven](https://polyhaven.com/a/anthurium_botany_01) | CC0 |

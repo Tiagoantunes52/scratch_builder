@@ -1,0 +1,96 @@
+/**
+ * Loads the real game in headless Firefox and fails if any shader doesn't
+ * compile, or if anything logs an error. Unit tests can't see either.
+ *
+ *   npm run test:shaders
+ *
+ * Needs Firefox and geckodriver, on the PATH or in GECKODRIVER. It uses a
+ * throwaway browser profile, so your own save isn't touched.
+ */
+import { spawn } from 'node:child_process';
+import { createServer } from 'vite';
+
+const DRIVER_PORT = 4477;
+const TIMEOUT_MS = 60_000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function webdriver(method, path, body) {
+  const res = await fetch(`http://127.0.0.1:${DRIVER_PORT}${path}`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+  const { value } = await res.json();
+  if (value?.error) throw new Error(`${value.error}: ${value.message}`);
+  return value;
+}
+
+/** Runs in the page: builds one of everything, draws it by day and night, then inspects every program. */
+function inspect() {
+  const game = window.__game;
+  const { ctx } = game;
+  const building = game.modules.find((m) => m.id === 'building');
+  const { position } = ctx.services.get(window.__tokens.player);
+  ctx.content.buildables.all().forEach((def, i) => {
+    building.spawn({ uid: 9000 + i, def: def.id, x: position.x + i * 2.5 - 8, y: position.y + 1.5, z: position.z - 6, rot: 0, params: {}, cell: [900 + i, 900], edge: `check:${i}`, outward: [0, 0] });
+  });
+  // Everything in one frame, whether or not the camera would see it.
+  const culled = [];
+  ctx.scene.traverse((o) => {
+    if (o.frustumCulled) culled.push(o);
+    o.frustumCulled = false;
+  });
+  for (let i = 0; i < 3; i++) game.step(0.016);
+  for (const o of culled) o.frustumCulled = true;
+
+  const gl = ctx.renderer.getContext();
+  const programs = ctx.renderer.info.programs;
+  const broken = programs
+    .filter((p) => !gl.getProgramParameter(p.program, gl.LINK_STATUS))
+    .map((p) => `${p.name || p.type}: ${gl.getProgramInfoLog(p.program)} ${gl.getAttachedShaders(p.program).map((s) => gl.getShaderInfoLog(s)).join(' ')}`);
+  return { programs: programs.length, broken, glError: gl.getError(), log: window.__problems };
+}
+
+const server = await createServer({ server: { port: 0, open: false }, logLevel: 'error' });
+await server.listen();
+const driver = spawn(process.env.GECKODRIVER ?? 'geckodriver', ['--port', String(DRIVER_PORT)], { stdio: 'ignore' });
+let driverError;
+driver.on('error', (err) => (driverError = err));
+
+let session;
+let failed = true;
+try {
+  const deadline = Date.now() + TIMEOUT_MS;
+  for (;;) {
+    if (driverError) throw new Error(`could not start geckodriver (${driverError.message}). Install it, or set GECKODRIVER to its path.`);
+    if (await webdriver('GET', '/status').then((s) => s.ready, () => false)) break;
+    if (Date.now() > deadline) throw new Error('geckodriver did not start');
+    await sleep(200);
+  }
+  const options = { args: ['-headless', '--width=1000', '--height=700'], prefs: { 'webgl.force-enabled': true } };
+  ({ sessionId: session } = await webdriver('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': options } } }));
+  const run = (script) => webdriver('POST', `/session/${session}/execute/sync`, { script, args: [] });
+
+  await webdriver('POST', `/session/${session}/url`, { url: `${server.resolvedUrls.local[0]}?seed=1234&quality=high` });
+  await run(`window.__problems = [];
+    const error = console.error;
+    console.error = (...args) => { window.__problems.push(args.join(' ').slice(0, 600)); error(...args); };
+    addEventListener('error', (e) => window.__problems.push(e.message));`);
+  while (!(await run('return !!window.__game && window.__game.ctx.renderer.info.render.frame > 3'))) {
+    if (Date.now() > deadline) throw new Error('the game did not start');
+    await sleep(250);
+  }
+  const result = await run(`return (${inspect})()`);
+  const problems = [...result.broken, ...result.log];
+  if (result.glError) problems.push(`WebGL error ${result.glError}`);
+  for (const p of problems) console.error(`✗ ${p}`);
+  failed = problems.length > 0;
+  if (!failed) console.log(`✓ ${result.programs} shader programs compiled, nothing logged`);
+} catch (err) {
+  console.error(`✗ ${err.message}`);
+} finally {
+  if (session) await webdriver('DELETE', `/session/${session}`).catch(() => {});
+  driver.kill();
+  await server.close();
+}
+process.exit(failed ? 1 : 0);

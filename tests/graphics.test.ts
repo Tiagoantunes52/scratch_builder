@@ -1,0 +1,117 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { GraphicsSettings, QUALITY } from '../src/core/graphics';
+import { ResolutionGovernor } from '../src/core/ResolutionGovernor';
+import { distribution, percentile } from '../src/modules/benchmark/stats';
+import { grassCoverData } from '../src/world/GrassField';
+
+describe('Graphics settings', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const fakeStorage = (initial: Record<string, string> = {}) => {
+    const data = new Map(Object.entries(initial));
+    vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) });
+  };
+
+  it('starts at medium and ignores unknown levels', () => {
+    fakeStorage();
+    expect(new GraphicsSettings().level).toBe('medium');
+    expect(new GraphicsSettings('ultra').level).toBe('medium');
+    // Names every object has must not count as levels.
+    expect(new GraphicsSettings('toString').level).toBe('medium');
+  });
+
+  it('works without storage', () => {
+    vi.stubGlobal('localStorage', undefined);
+    const g = new GraphicsSettings();
+    g.set('low');
+    expect(g.level).toBe('low');
+  });
+
+  it('remembers the choice, but not a URL override', () => {
+    fakeStorage();
+    expect(new GraphicsSettings('high').level).toBe('high');
+    expect(new GraphicsSettings().level).toBe('medium');
+    new GraphicsSettings().set('low');
+    expect(new GraphicsSettings().level).toBe('low');
+  });
+
+  it('applies the settings now and on every change until stopped', () => {
+    fakeStorage();
+    const g = new GraphicsSettings();
+    const seen: number[] = [];
+    const stop = g.apply((q) => seen.push(q.grassDensity));
+    g.set('high');
+    g.set('high');
+    stop();
+    g.set('low');
+    expect(seen).toEqual([QUALITY.medium.grassDensity, QUALITY.high.grassDensity]);
+  });
+});
+
+describe('Benchmark statistics', () => {
+  it('takes nearest-rank percentiles of unsorted samples', () => {
+    const values = Array.from({ length: 100 }, (_, i) => 100 - i);
+    expect(distribution(values)).toEqual({ p50: 50, p95: 95, p99: 99 });
+    expect(percentile([7], 0.99)).toBe(7);
+    expect(distribution([])).toEqual({ p50: 0, p95: 0, p99: 0 });
+  });
+});
+
+describe('Grass cover', () => {
+  it('grows on grassland, thinner in the jungle, and not on sand, rock or pond banks', () => {
+    const colors = new Float32Array(5 * 3).fill(0.5);
+    // sand, rock, soil (jungle), grass, grass on the pond's bank
+    const layers = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1];
+    const cover = grassCoverData(colors, layers, [0, 0, 0, 0, 1]);
+    const at = (i: number) => cover[i * 4 + 3];
+    expect([at(0), at(1), at(4)]).toEqual([0, 0, 0]);
+    expect(at(3)).toBe(1);
+    expect(at(2)).toBeGreaterThan(0);
+    expect(at(2)).toBeLessThan(1);
+    expect(cover[0]).toBe(0.5);
+  });
+});
+
+describe('Automatic resolution', () => {
+  /** Plays for `seconds` on a machine whose frame time depends on the resolution. */
+  const play = (g: ResolutionGovernor, seconds: number, frameMs: (scale: number) => number) => {
+    let changes = 0;
+    for (let t = 0; t < seconds * 1000; ) {
+      const ms = frameMs(g.scale);
+      t += ms;
+      if (g.frame(ms)) changes++;
+    }
+    return changes;
+  };
+
+  it('leaves a fast machine alone', () => {
+    const g = new ResolutionGovernor();
+    expect(play(g, 60, () => 16.7)).toBe(0);
+    expect(g.scale).toBe(1);
+  });
+
+  it('drops until the game is smooth, then settles', () => {
+    const g = new ResolutionGovernor();
+    // 22 ms at full resolution, 8 of them fixed.
+    const gpu = (s: number) => Math.max(16.7, 8 + 14 * s * s);
+    play(g, 10, gpu);
+    expect(gpu(g.scale)).toBeLessThan(18.5);
+    // It retries the higher resolution now and then, but ever more rarely.
+    expect(play(g, 300, gpu)).toBeLessThan(14);
+  });
+
+  it('keeps full resolution when pixels are not the problem', () => {
+    const g = new ResolutionGovernor();
+    play(g, 20, () => 33.3);
+    expect(g.scale).toBe(1);
+  });
+
+  it('recovers when the scene gets lighter, and ignores long pauses', () => {
+    const g = new ResolutionGovernor();
+    play(g, 10, (s) => 8 + 20 * s * s);
+    expect(g.scale).toBeLessThan(1);
+    play(g, 60, () => 16.7);
+    expect(g.scale).toBe(1);
+    expect(g.frame(5000)).toBe(false);
+  });
+});

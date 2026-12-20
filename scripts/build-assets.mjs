@@ -61,8 +61,8 @@ const OUT = 'public/assets';
 const POLY_HAVEN = { source: 'Poly Haven', licence: 'CC0' };
 const MEGASCANS = { source: 'Quixel Megascans on Fab', url: 'https://www.fab.com', licence: 'Fab Standard License' };
 const CREDITS = {
-  islandTree: { ...POLY_HAVEN, title: 'Island Tree 03', url: 'https://polyhaven.com/a/island_tree_03', usedFor: 'Hardwood trees' },
-  smallTree: { ...POLY_HAVEN, title: 'Tree Small 02', url: 'https://polyhaven.com/a/tree_small_02', usedFor: 'Hardwood trees' },
+  islandTree: { ...POLY_HAVEN, title: 'Island Tree 03', url: 'https://polyhaven.com/a/island_tree_03', usedFor: 'Hardwood trees, bark of building logs' },
+  smallTree: { ...POLY_HAVEN, title: 'Tree Small 02', url: 'https://polyhaven.com/a/tree_small_02', usedFor: 'Hardwood trees, bark of building logs' },
   anthurium: { ...POLY_HAVEN, title: 'Anthurium Botany 01', url: 'https://polyhaven.com/a/anthurium_botany_01', usedFor: 'Jungle undergrowth' },
   fern: { ...POLY_HAVEN, title: 'Fern 02', url: 'https://polyhaven.com/a/fern_02', usedFor: 'Jungle ferns' },
   coastRocks: { ...POLY_HAVEN, title: 'Coast Rocks 03', url: 'https://polyhaven.com/a/coast_rocks_03', usedFor: 'Rocky patches along the shore' },
@@ -98,7 +98,7 @@ const CREDITS = {
   rock: { ...MEGASCANS, title: 'Layered Rock Cliff', usedFor: 'Rocky highlands and cliffs' },
   quarry: { ...POLY_HAVEN, title: 'Quarry 02 (HDR)', url: 'https://polyhaven.com/a/quarry_02', usedFor: 'Daytime lighting' },
   quartzStone: { ...MEGASCANS, title: 'Historic Gemstone Mineral Quartz Stone Hard 02', usedFor: 'Flint outcrops' },
-  beachRock: { ...MEGASCANS, title: 'Beach Rock', usedFor: 'Rocks around the pond' },
+  beachRock: { ...MEGASCANS, title: 'Beach Rock', usedFor: 'Loose stones, campfire rings, and rocks at the pond, spring and tide pools' },
   forestHut: {
     title: 'Forest Hut Free Prop',
     author: 'EVOLVE Studio',
@@ -177,7 +177,8 @@ const MODELS = [
     keepAlpha: true,
     lods: [
       { ratio: { default: 0.03, stem: 0.3 }, error: 0.01 },
-      { ratio: { default: 0.006, stem: 0.06 }, error: 0.05 },
+      // Any lower and the crown falls apart into loose leaflets.
+      { ratio: { default: 0.016, stem: 0.06 }, error: 0.02 },
     ],
   },
   {

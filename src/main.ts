@@ -4,7 +4,8 @@ import { AssetLibrary } from './assets/AssetLibrary';
 import { applyAssetBindings } from './assets/bindings';
 import { CONFIG } from './config';
 import { createBaseContent } from './content';
-import { Game } from './core/Game';
+import { Game, RENDERER_OPTIONS } from './core/Game';
+import { GraphicsSettings } from './core/graphics';
 import { randomSeed } from './core/rng';
 import { LocalSaveStorage, SaveManager, type Migration, type SaveData } from './core/SaveManager';
 import { createModules } from './modules';
@@ -20,7 +21,9 @@ const app = document.getElementById('app')!;
 const content = createBaseContent();
 const saves = new SaveManager(new LocalSaveStorage(), CONFIG.save.key, MIGRATIONS);
 const params = new URLSearchParams(location.search);
-const benchmarkMode = params.has('perf');
+const graphics = new GraphicsSettings(params.get('quality'));
+/** `?perf` runs the rendering benchmark; `?perf=20` makes it 20 seconds long. */
+const benchmarkSeconds = params.has('perf') ? Number(params.get('perf')) || 90 : undefined;
 
 declare global {
   interface Window {
@@ -54,7 +57,7 @@ async function startGame(save: SaveData | null, seed: number) {
   const fill = h('div', { class: 'loading-fill' });
   app.replaceChildren(h('div', { class: 'loading' }, h('div', { class: 'loading-box' }, label, h('div', { class: 'loading-bar' }, fill))));
   // Create the renderer before loading assets: KTX2Loader needs its GPU capabilities.
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer(RENDERER_OPTIONS);
   // The physics engine (WebAssembly) and the art load side by side.
   physicsReady ??= initPhysics();
   const [assets] = await Promise.all([
@@ -75,10 +78,10 @@ async function startGame(save: SaveData | null, seed: number) {
         renderer,
         container: app,
         content,
-        modules: createModules(),
+        modules: createModules(benchmarkSeconds),
         seed: save?.seed ?? seed,
         save,
-        benchmark: benchmarkMode,
+        graphics,
         saveManager: saves,
         onNewGame: () => {
           // Tear down the current island and start a fresh one in place.

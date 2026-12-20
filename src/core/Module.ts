@@ -3,7 +3,9 @@ import type { GameConfig } from '../config';
 import type { Content } from '../content/Content';
 import type { EventBus } from './EventBus';
 import type { GameEvents } from './events';
+import type { GraphicsSettings } from './graphics';
 import type { Input } from './Input';
+import type { RenderPipeline } from './RenderPipeline';
 import type { Services } from './Services';
 
 export interface GameState {
@@ -20,6 +22,10 @@ export interface GameContext {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
+  /** Draws the frame (HDR scene, then tone mapping). */
+  readonly pipeline: RenderPipeline;
+  /** Graphics quality; subscribe with `graphics.apply`. */
+  readonly graphics: GraphicsSettings;
   readonly events: EventBus<GameEvents>;
   readonly services: Services;
   readonly input: Input;

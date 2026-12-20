@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { lerp } from '../../core/math';
 import { createRng, type Rng } from '../../core/rng';
-import { beam, merge, paint, paintGradient, place, triangles } from './util';
+import { beam, branch, merge, paint, paintGradient, paintSmooth, place, triangles } from './util';
 
 /**
  * Procedural placeholder models for resource nodes and ground decoration.
@@ -132,23 +132,54 @@ function cabbageTree(): THREE.BufferGeometry {
 /** Sisal-like rosette — the island's fiber plant. */
 function bush(): THREE.BufferGeometry {
   const rng = createRng(303);
-  const pos: number[] = [];
-  const blades = 16;
+  const parts: THREE.BufferGeometry[] = [];
+  const base = new THREE.Color('#5d7f55');
+  const tipColor = new THREE.Color('#8fa86c');
+  const edge = new THREE.Color('#c2bd7a');
+  const dry = new THREE.Color('#5b4526');
+  const blades = 30;
   for (let i = 0; i < blades; i++) {
-    const a = (i / blades) * Math.PI * 2 + rng() * 0.3;
-    const elev = 0.55 + rng() * 0.75;
-    const len = 0.8 + rng() * 0.45;
-    const dir = new THREE.Vector3(Math.cos(a) * Math.cos(elev), Math.sin(elev), Math.sin(a) * Math.cos(elev));
-    const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.07);
-    const base = new THREE.Vector3(Math.cos(a) * 0.05, 0.02, Math.sin(a) * 0.05);
-    const mid = base.clone().addScaledVector(dir, len * 0.3);
-    const tip = base.clone().addScaledVector(dir, len).add(new THREE.Vector3(0, -0.08, 0));
-    const l = mid.clone().add(side);
-    const r = mid.clone().sub(side);
-    pos.push(base.x, base.y, base.z, l.x, l.y, l.z, r.x, r.y, r.z);
-    pos.push(l.x, l.y, l.z, tip.x, tip.y, tip.z, r.x, r.y, r.z);
+    // Spiral rosette: upright in the middle, arching out at the rim.
+    const t = i / (blades - 1);
+    const a = i * 2.39996 + rng() * 0.2;
+    const elev = 1.4 - t * 1.05 + (rng() - 0.5) * 0.12;
+    const len = 0.62 + t * 0.35 + rng() * 0.15;
+    const droop = 0.04 + t * 0.2;
+    const wide = 0.042 + rng() * 0.012;
+    const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+    const side = new THREE.Vector3(-out.z, 0, out.x);
+    const rows = 6;
+    const pos: number[] = [];
+    const index: number[] = [];
+    for (let r = 0; r <= rows; r++) {
+      const s = r / rows;
+      const c = out.clone().multiplyScalar(0.04 + Math.cos(elev) * len * s).add(new THREE.Vector3(0, 0.02 + Math.sin(elev) * len * s - droop * s * s, 0));
+      // Widest a third of the way up, folded along the middle, ending in a spine.
+      const w = wide * Math.pow(Math.sin(Math.PI * Math.min(1, 0.22 + s * 0.78)), 0.8) * (s < 1 ? 1 : 0);
+      for (const k of [-1, 0, 1]) {
+        const p = c.clone().addScaledVector(side, k * w).add(new THREE.Vector3(0, k ? w * 0.45 : 0, 0));
+        pos.push(p.x, p.y, p.z);
+      }
+      if (r < rows) {
+        for (const k of [0, 1]) {
+          const v = r * 3 + k;
+          index.push(v, v + 1, v + 3, v + 1, v + 4, v + 3);
+        }
+      }
+    }
+    const geo = triangles(pos);
+    geo.setIndex(index);
+    const shade = 0.85 + rng() * 0.3;
+    parts.push(
+      paintSmooth(geo, (p, color) => {
+        const along = Math.min(1, Math.hypot(p.x, p.z, p.y) / len);
+        const rim = Math.min(1, Math.abs(p.dot(side)) / wide);
+        color.copy(base).lerp(tipColor, along).lerp(edge, rim * 0.45).multiplyScalar(shade * (0.55 + 0.45 * along));
+        if (along > 0.97) color.copy(dry);
+      }),
+    );
   }
-  return paintGradient(triangles(pos), '#3f6b45', '#8fb07a', 0.08, rng);
+  return merge(parts);
 }
 
 function stone(): THREE.BufferGeometry {
@@ -157,11 +188,23 @@ function stone(): THREE.BufferGeometry {
 
 function sticks(): THREE.BufferGeometry {
   const rng = createRng(404);
-  return merge([
-    paint(beam(new THREE.Vector3(-0.55, 0.05, -0.1), new THREE.Vector3(0.6, 0.06, 0.12), 0.05, 0.035, 5), '#9c8466', 0.06, rng),
-    paint(beam(new THREE.Vector3(-0.3, 0.06, 0.3), new THREE.Vector3(0.4, 0.1, -0.28), 0.04, 0.03, 5), '#8b7558', 0.06, rng),
-    paint(beam(new THREE.Vector3(0.1, 0.04, -0.4), new THREE.Vector3(-0.15, 0.06, 0.45), 0.035, 0.03, 5), '#a58f70', 0.06, rng),
-  ]);
+  const pale = new THREE.Color('#b3a187');
+  const dark = new THREE.Color('#6e5c48');
+  const stick = (from: [number, number, number], to: [number, number, number], radius: number) => {
+    const a = new THREE.Vector3(...from);
+    const b = new THREE.Vector3(...to);
+    const points = [0, 0.3, 0.65, 1].map((t) => {
+      const p = a.clone().lerp(b, t);
+      if (t > 0 && t < 1) p.add(new THREE.Vector3((rng() - 0.5) * 0.14, rng() * 0.03, (rng() - 0.5) * 0.14));
+      return p;
+    });
+    // Sun-bleached on top, darker in the grain and underneath.
+    return paintSmooth(branch(points, radius, 8, rng), (p, out) => {
+      const grain = 0.5 + 0.5 * Math.sin(p.x * 70 + p.z * 55 + Math.sin(p.x * 13) * 4);
+      out.copy(pale).lerp(dark, Math.min(1, grain * 0.4 + Math.max(0, 0.06 - p.y) * 6));
+    });
+  };
+  return merge([stick([-0.6, 0.04, -0.12], [0.62, 0.05, 0.14], 0.05), stick([-0.3, 0.05, 0.32], [0.42, 0.12, -0.28], 0.036), stick([0.12, 0.03, -0.42], [-0.15, 0.09, 0.42], 0.03)]);
 }
 
 function flintRock(): THREE.BufferGeometry {
@@ -175,24 +218,58 @@ function flintRock(): THREE.BufferGeometry {
   return merge(parts);
 }
 
-function shellfish(): THREE.BufferGeometry {
+/** Mussels, limpets and weed for a tide pool; `tidePoolLife` sits on a rock when its scan is loaded. */
+function tidePoolLife(): THREE.BufferGeometry {
   const rng = createRng(606);
-  const parts = [paint(place(new THREE.DodecahedronGeometry(0.45, 0), [0, 0.02, 0], [0, 0.4, 0], [1.25, 0.28, 1]), '#5d5a54', 0.08, rng)];
-  for (let i = 0; i < 5; i++) {
+  const parts: THREE.BufferGeometry[] = [];
+  const at = (max: number): [number, number] => {
     const a = rng() * Math.PI * 2;
-    const d = 0.15 + rng() * 0.3;
-    parts.push(paint(place(new THREE.OctahedronGeometry(0.1, 0), [Math.cos(a) * d, 0.13, Math.sin(a) * d], [0, a, 0], [1.3, 0.45, 0.6]), '#2b3350', 0.1, rng));
+    const d = Math.sqrt(rng()) * max;
+    return [Math.cos(a) * d * 1.2, Math.sin(a) * d];
+  };
+  const shell = new THREE.Color('#20263a');
+  const sheen = new THREE.Color('#56617f');
+  for (let i = 0; i < 34; i++) {
+    const [x, z] = at(0.17);
+    const mussel = place(new THREE.SphereGeometry(0.034, 7, 5), [x, 0.11, z], [rng() * 0.8, rng() * 6.28, 0.5 + rng() * 0.5], [1.15, 0.5, 0.6]);
+    parts.push(paintSmooth(mussel, (p, out) => out.copy(shell).lerp(sheen, Math.max(0, p.y - 0.11) * 16)));
   }
-  for (let i = 0; i < 3; i++) {
-    const a = rng() * Math.PI * 2;
-    parts.push(paint(place(new THREE.ConeGeometry(0.07, 0.06, 6), [Math.cos(a) * 0.3, 0.14, Math.sin(a) * 0.3]), '#e9cdb6', 0.08, rng));
+  for (let i = 0; i < 6; i++) {
+    const [x, z] = at(0.22);
+    const ridge = new THREE.Color('#cdbba2');
+    parts.push(paintSmooth(place(new THREE.ConeGeometry(0.03, 0.03, 10, 2), [x, 0.12, z]), (p, out) => out.copy(ridge).multiplyScalar(0.75 + 0.25 * Math.sin(Math.atan2(p.z - z, p.x - x) * 9))));
   }
-  for (let i = 0; i < 4; i++) {
-    const a = rng() * Math.PI * 2;
-    const b = new THREE.Vector3(Math.cos(a) * 0.4, 0.05, Math.sin(a) * 0.4);
-    parts.push(paint(triangles([b.x, b.y, b.z, b.x + 0.05, b.y, b.z, b.x + 0.02, b.y + 0.25, b.z + 0.03]), '#3c6b3a', 0.1, rng));
+  for (let i = 0; i < 9; i++) {
+    const [x, z] = at(0.2);
+    parts.push(frond(new THREE.Vector3(x, 0.09, z), rng() * 6.28, { length: 0.16, width: 0.02, lift: 0.05, droop: 0.1, segments: 3, color: '#4f5f2c' }, rng));
   }
   return merge(parts);
+}
+
+function shellfish(): THREE.BufferGeometry {
+  return merge([paint(place(new THREE.DodecahedronGeometry(0.45, 0), [0, 0.02, 0], [0, 0.4, 0], [1.25, 0.28, 1]), '#5d5a54', 0.08), tidePoolLife()]);
+}
+
+/** Split bamboo spout pointing into the pool (towards -x), on two crossed props. */
+function springSpout(): THREE.BufferGeometry {
+  const rng = createRng(707);
+  const green = new THREE.Color('#98a052');
+  const node = new THREE.Color('#5f6a2e');
+  // Straight canes with a dark, slightly thicker ring at every node.
+  const pole = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
+    const along = b.clone().sub(a).normalize();
+    const parts = [paintSmooth(beam(a, b, r, r * 0.94, 10), (_p, out) => out.copy(green).multiplyScalar(0.92 + rng() * 0.1))];
+    for (let d = 0.12; d < a.distanceTo(b); d += 0.3) {
+      const at = a.clone().addScaledVector(along, d);
+      parts.push(paintSmooth(beam(at, at.clone().addScaledVector(along, 0.014), r * 1.12, r * 1.12, 10), (_p, out) => out.copy(node)));
+    }
+    return merge(parts);
+  };
+  return merge([
+    pole(new THREE.Vector3(0.75, 0.6, 0), new THREE.Vector3(-0.6, 0.46, 0), 0.038),
+    pole(new THREE.Vector3(-0.22, -0.2, 0.2), new THREE.Vector3(-0.2, 0.62, -0.07), 0.014),
+    pole(new THREE.Vector3(-0.22, -0.2, -0.2), new THREE.Vector3(-0.2, 0.62, 0.07), 0.014),
+  ]);
 }
 
 function spring(): THREE.BufferGeometry {
@@ -201,15 +278,36 @@ function spring(): THREE.BufferGeometry {
     paint(place(new THREE.DodecahedronGeometry(0.42, 0), [0.25, 0.2, 0.35], [0.3, 0.2, 0]), '#6f7a5f', 0.1, rng),
     paint(place(new THREE.DodecahedronGeometry(0.34, 0), [0.35, 0.18, -0.4], [0.1, 0.8, 0]), '#717a63', 0.1, rng),
     paint(place(new THREE.DodecahedronGeometry(0.5, 0), [0.7, 0.25, 0]), '#66705a', 0.1, rng),
-    // Bamboo spout pointing into the pool (towards -x).
-    paint(beam(new THREE.Vector3(0.5, 0.62, 0), new THREE.Vector3(-0.6, 0.48, 0), 0.06, 0.055, 6), '#a9b35a', 0.06, rng),
+    springSpout(),
   ]);
 }
 
 function fish(): THREE.BufferGeometry {
-  const body = paint(place(new THREE.SphereGeometry(0.5, 6, 4), [0, 0, 0], [0, 0, 0], [0.34, 0.09, 0.1]), '#3d5a6b', 0.08);
-  const tail = paint(triangles([-0.15, 0, 0, -0.27, 0.06, 0, -0.27, -0.06, 0]), '#35505f', 0.05);
-  return merge([body, tail]);
+  const back = new THREE.Color('#2f4a55');
+  const flank = new THREE.Color('#a9bcc0');
+  const band = new THREE.Color('#d8b04a');
+  // Nose at +x. Half height and half width along the body.
+  const body = new THREE.SphereGeometry(1, 14, 10).rotateZ(Math.PI / 2);
+  const pos = body.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const t = (1 - x) / 2; // 0 nose, 1 tail
+    const profile = Math.pow(Math.sin(Math.PI * Math.pow(t, 0.62)), 0.75) + 0.16 * t;
+    const r = Math.max(1e-3, Math.hypot(pos.getY(i), pos.getZ(i)));
+    const k = (profile / r) * Math.min(1, r * 4);
+    pos.setXYZ(i, x * 0.17, pos.getY(i) * k * 0.055, pos.getZ(i) * k * 0.03);
+  }
+  const painted = paintSmooth(body, (p, out) => {
+    out.copy(flank).lerp(back, THREE.MathUtils.smoothstep(p.y, -0.005, 0.03));
+    if (Math.abs(p.y - 0.006) < 0.006) out.lerp(band, 0.5);
+  });
+  const fin = (points: number[]) => paintSmooth(triangles(points), (_p, out) => out.copy(back).lerp(band, 0.35));
+  return merge([
+    painted,
+    fin([-0.15, 0.008, 0, -0.25, 0.065, 0.004, -0.205, 0, 0, -0.15, -0.008, 0, -0.205, 0, 0, -0.25, -0.06, -0.004]),
+    fin([0.05, 0.05, 0, -0.02, 0.085, 0, -0.1, 0.035, 0]),
+    fin([0.06, -0.005, 0.028, -0.01, -0.02, 0.07, 0.01, 0, 0.028, 0.06, -0.005, -0.028, -0.01, -0.02, -0.07, 0.01, 0, -0.028]),
+  ]);
 }
 
 // ---- Decoration ----
@@ -242,27 +340,63 @@ function fern(): THREE.BufferGeometry {
   return merge(parts);
 }
 
+/** A few small hibiscus-like blooms on thin stems, with leaves at the base. */
 function flower(): THREE.BufferGeometry {
   const rng = createRng(1001);
-  const parts = [paint(beam(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.02, 0.36, 0), 0.015, 0.012, 4), '#3f7a33', 0.05, rng)];
-  const c = new THREE.Vector3(0.02, 0.38, 0);
-  const petals: number[] = [];
-  for (let i = 0; i < 5; i++) {
-    const a0 = (i / 5) * Math.PI * 2;
-    const a1 = a0 + 0.9;
-    petals.push(c.x, c.y, c.z, c.x + Math.cos(a0) * 0.13, c.y + 0.05, c.z + Math.sin(a0) * 0.13, c.x + Math.cos(a1) * 0.13, c.y + 0.05, c.z + Math.sin(a1) * 0.13);
+  const parts: THREE.BufferGeometry[] = [];
+  const red = new THREE.Color('#c8342f');
+  const throat = new THREE.Color('#5d0f1d');
+  for (let f = 0; f < 3; f++) {
+    const a = (f / 3) * Math.PI * 2 + rng();
+    const foot = new THREE.Vector3(Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04);
+    const top = new THREE.Vector3(Math.cos(a) * (0.08 + rng() * 0.07), 0.24 + rng() * 0.16, Math.sin(a) * (0.08 + rng() * 0.07));
+    parts.push(paint(beam(foot, top, 0.006, 0.005, 4), '#4d7a3a', 0.05, rng));
+    const size = 0.045 + rng() * 0.015;
+    const tilt = new THREE.Euler(0.5 + rng() * 0.5, a, 0);
+    for (let i = 0; i < 5; i++) {
+      // A cupped petal, narrow at the throat and wavy at the rim.
+      const petal = new THREE.PlaneGeometry(1, 1, 4, 3);
+      const pos = petal.getAttribute('position');
+      for (let v = 0; v < pos.count; v++) {
+        const along = pos.getY(v) + 0.5;
+        const across = pos.getX(v) * 2;
+        const width = 0.18 + 0.62 * Math.sin(Math.min(1, along * 1.15) * Math.PI * 0.62);
+        pos.setXYZ(v, across * width * size, (0.55 * along - 0.35 * along * along + 0.1 * across * across * along) * size, along * (1 - 0.14 * across * across) * size);
+      }
+      petal.rotateY((i / 5) * Math.PI * 2);
+      const painted = paintSmooth(petal, (p, out) => out.copy(throat).lerp(red, Math.min(1, Math.hypot(p.x, p.z) / size * 2.2)));
+      parts.push(painted.applyMatrix4(new THREE.Matrix4().compose(top, new THREE.Quaternion().setFromEuler(tilt), new THREE.Vector3(1, 1, 1))));
+    }
   }
-  parts.push(paint(triangles(petals), '#e0413c', 0.1, rng));
-  parts.push(paint(place(new THREE.ConeGeometry(0.02, 0.08, 4), [c.x, c.y + 0.04, c.z]), '#f2d24b', 0.05, rng));
+  for (let i = 0; i < 6; i++) {
+    parts.push(frond(new THREE.Vector3(0, 0.02, 0), (i / 6) * Math.PI * 2 + rng(), { length: 0.15, width: 0.03, lift: 0.14, droop: 0.12, segments: 4, color: '#42702f' }, rng));
+  }
   return merge(parts);
 }
 
+/** A scallop lying on the sand: a ribbed, domed fan. */
 function shell(): THREE.BufferGeometry {
-  return paint(place(new THREE.ConeGeometry(0.05, 0.1, 6), [0, 0.03, 0], [Math.PI / 2, 0, 0.3]), '#f1dccb', 0.1);
+  const pale = new THREE.Color('#f3e6d8');
+  const rose = new THREE.Color('#cf8f78');
+  const geo = new THREE.PlaneGeometry(1, 1, 22, 5);
+  const pos = geo.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const a = pos.getX(i) * 2.5; // fan angle
+    const r = pos.getY(i) + 0.5;
+    const rib = Math.cos(pos.getX(i) * Math.PI * 22) * 0.0035 * r;
+    const edge = 0.055 * (1 + 0.04 * Math.cos(pos.getX(i) * Math.PI * 22));
+    pos.setXYZ(i, Math.sin(a) * r * edge, 0.022 * Math.sin(Math.PI * Math.min(1, 0.1 + r * 0.9)) * Math.cos(a * 0.6) + rib + 0.024, Math.cos(a) * r * edge - 0.02);
+  }
+  return paintSmooth(geo, (p, out) => {
+    const d = Math.hypot(p.x, p.z + 0.02) / 0.055;
+    out.copy(rose).lerp(pale, 0.35 + 0.5 * Math.abs(Math.sin(d * 11)) * d + (1 - d) * 0.2);
+  });
 }
 
 function pebble(): THREE.BufferGeometry {
-  return paint(place(new THREE.DodecahedronGeometry(0.08, 0), [0, 0.02, 0], [0.4, 0.2, 0], [1, 0.5, 0.8]), '#9a948a', 0.12);
+  const stoneColor = new THREE.Color('#9a9186');
+  const geo = place(new THREE.SphereGeometry(0.08, 9, 6), [0, 0.02, 0], [0.4, 0.2, 0], [1, 0.5, 0.78]);
+  return paintSmooth(geo, (p, out) => out.copy(stoneColor).multiplyScalar(0.88 + 0.16 * Math.sin(p.x * 60 + p.z * 45)));
 }
 
 const BUILDERS: Record<string, () => THREE.BufferGeometry> = {
@@ -274,7 +408,9 @@ const BUILDERS: Record<string, () => THREE.BufferGeometry> = {
   sticks,
   flint_rock: flintRock,
   shellfish,
+  tide_pool_life: tidePoolLife,
   spring,
+  spring_spout: springSpout,
   fish,
   grass,
   fern,
@@ -284,6 +420,20 @@ const BUILDERS: Record<string, () => THREE.BufferGeometry> = {
 };
 
 const cache = new Map<string, THREE.BufferGeometry>();
+
+/** Organic models with their own soft normals; everything else is faceted. */
+const SMOOTH = new Set(['sticks', 'bush', 'fish', 'shell', 'tide_pool_life', 'spring_spout', 'flower', 'pebble']);
+
+/** Thin enough for sunlight to shine through. */
+const LEAFY = new Set(['flower', 'bush', 'fern']);
+
+export function isLeafyModel(key: string): boolean {
+  return LEAFY.has(key);
+}
+
+export function isSmoothModel(key: string): boolean {
+  return SMOOTH.has(key);
+}
 
 /** Register or replace a model (e.g. from a loaded glTF) under a key. */
 export function registerNatureModel(key: string, build: () => THREE.BufferGeometry): void {

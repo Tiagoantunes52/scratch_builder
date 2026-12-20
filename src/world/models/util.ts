@@ -57,6 +57,56 @@ export function paintGradient(
   return g;
 }
 
+/** Colour by a function of position, keeping smooth normals (for organic shapes). */
+export function paintSmooth(geo: THREE.BufferGeometry, colorAt: (p: THREE.Vector3, out: THREE.Color) => void): THREE.BufferGeometry {
+  geo.computeVertexNormals();
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  g.deleteAttribute('uv');
+  const pos = g.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    colorAt(p.fromBufferAttribute(pos, i), tmpColor);
+    tmpColor.toArray(colors, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return g;
+}
+
+/** A bent, knobbly, tapering branch through `points`, closed at both ends. */
+export function branch(points: THREE.Vector3[], radius: number, sides: number, rng: Rng): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const rings = points.length * 4;
+  const frames = curve.computeFrenetFrames(rings, false);
+  const lobes = [rng() * 6.28, rng() * 6.28];
+  const pos: number[] = [];
+  const index: number[] = [];
+  const v = new THREE.Vector3();
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
+    const centre = curve.getPointAt(t);
+    // Rounded, broken-off ends; thinner towards the tip; a few knots on the way.
+    const end = Math.min(1, Math.sqrt(Math.min(t, 1 - t) * 14));
+    const r = radius * (1 - 0.45 * t) * end * (1 + 0.1 * Math.sin(t * 23 + lobes[0]) + 0.07 * (rng() - 0.5));
+    for (let s = 0; s < sides; s++) {
+      const a = (s / sides) * Math.PI * 2;
+      const k = r * (1 + 0.12 * Math.sin(a * 3 + lobes[1] + t * 5));
+      v.copy(centre).addScaledVector(frames.normals[i], Math.cos(a) * k).addScaledVector(frames.binormals[i], Math.sin(a) * k);
+      pos.push(v.x, v.y, v.z);
+    }
+  }
+  for (let i = 0; i < rings; i++) {
+    for (let s = 0; s < sides; s++) {
+      const a = i * sides + s;
+      const b = i * sides + ((s + 1) % sides);
+      index.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  }
+  const geo = triangles(pos);
+  geo.setIndex(index);
+  return geo;
+}
+
 /** Merge painted geometries into one (one draw call per model). */
 export function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const cleaned = parts.map((p) => {

@@ -1,4 +1,5 @@
 import type { GameControls } from '../core/Game';
+import { QUALITY_LEVELS, type GraphicsSettings } from '../core/graphics';
 import type { UIPanel } from '../services';
 import { h } from './dom';
 
@@ -24,11 +25,13 @@ export class PauseMenu implements UIPanel {
   readonly id = 'pause';
   readonly element: HTMLElement;
   private savedNote: HTMLElement;
+  private qualityButtons = h('div', { class: 'choices' });
   private newGameButton: HTMLButtonElement;
   private confirmNewGame = false;
 
   constructor(
     private game: GameControls,
+    private graphics: GraphicsSettings,
     private requestClose: () => void,
     openCredits: () => void,
     openCharacter: () => void,
@@ -76,6 +79,8 @@ export class PauseMenu implements UIPanel {
           this.newGameButton,
           this.savedNote,
         ),
+        h('h3', null, 'Graphics'),
+        this.qualityButtons,
         h('h3', null, 'Controls'),
         controlsTable(),
         h('p', { class: 'muted small' }, 'The game saves automatically every minute and when you sleep.'),
@@ -83,7 +88,28 @@ export class PauseMenu implements UIPanel {
     );
   }
 
+  private renderQuality(): void {
+    this.qualityButtons.replaceChildren(
+      ...QUALITY_LEVELS.map((level) => {
+        const active = level === this.graphics.level;
+        return h(
+          'button',
+          {
+            class: `btn choice${active ? ' active' : ''}`,
+            'aria-pressed': String(active),
+            onclick: () => {
+              this.graphics.set(level);
+              this.renderQuality();
+            },
+          },
+          level[0].toUpperCase() + level.slice(1),
+        );
+      }),
+    );
+  }
+
   onOpen(): void {
+    this.renderQuality();
     this.savedNote.textContent = '';
     this.confirmNewGame = false;
     this.newGameButton.textContent = 'New island';

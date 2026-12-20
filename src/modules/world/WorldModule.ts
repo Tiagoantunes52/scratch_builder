@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { GameContext, GameModule } from '../../core/Module';
 import { Tokens, type PlayerService, type TimeService, type WorldService } from '../../services';
+import { GrassField, type ClearedSpot } from '../../world/GrassField';
 import type { HeightField } from '../../world/HeightField';
-import { InstancedLayer } from '../../world/InstancedLayer';
+import { InstancedLayer, modelDetail } from '../../world/InstancedLayer';
 import { generateIsland, type DecorKind, type DecorPlacement, type IslandData } from '../../world/IslandGenerator';
 import { LightPool } from '../../world/LightPool';
 import { sharedUniforms } from '../../world/materials';
@@ -14,17 +15,16 @@ import { buildWater, createHeightTexture, type WaterUniforms } from '../../world
 import { waveHeight } from '../../world/waves';
 
 /** How each kind of ground decoration is drawn. */
-const DECOR: Record<DecorKind, { sway: number; drawDistance: number; shadow?: boolean; fallback?: string }> = {
-  grass: { sway: 2.2, drawDistance: 75 },
-  fern: { sway: 1.2, drawDistance: 110 },
+const DECOR: Record<DecorKind, { sway: number; drawDistance: number; chunkSize?: number; shadow?: boolean; fallback?: string }> = {
+  fern: { sway: 1.2, drawDistance: 90, chunkSize: 32 },
   flower: { sway: 1.5, drawDistance: 70 },
   shell: { sway: 0, drawDistance: 55 },
   pebble: { sway: 0, drawDistance: 60 },
   // Real plant scans when loaded; ferns stand in for them otherwise.
-  anthurium: { sway: 0.6, drawDistance: 80, fallback: 'fern' },
-  // Around the pond (see placePondDecor).
+  anthurium: { sway: 0.6, drawDistance: 80, chunkSize: 32, fallback: 'fern' },
+  // Around the pond (see placePondDecor); shrubs in the jungle too.
   reed: { sway: 1.6, drawDistance: 70, fallback: 'grass' },
-  shrub: { sway: 0.5, drawDistance: 150, shadow: true, fallback: 'bush' },
+  shrub: { sway: 0.5, drawDistance: 150, chunkSize: 32, shadow: true, fallback: 'bush' },
 };
 
 /** Generates the island and owns terrain, water, sky, lighting and physics. */
@@ -40,9 +40,12 @@ export class WorldModule implements GameModule, WorldService {
   private terrainUniforms!: TerrainUniforms;
   private ocean!: WaterUniforms;
   private pool!: WaterUniforms;
-  private decor: InstancedLayer[] = [];
+  private decor: Array<{ layer: InstancedLayer; items: DecorPlacement[] }> = [];
+  private readonly cleared = new Set<ClearedSpot>();
   private coastRocks: InstancedLayer | null = null;
   private elapsed = 0;
+  private grass!: GrassField;
+  private stopQuality?: () => void;
 
   get heightfield(): HeightField {
     return this.island.heightfield;
@@ -62,6 +65,8 @@ export class WorldModule implements GameModule, WorldService {
     scene.add(terrain.mesh);
 
     const heightTex = createHeightTexture(hf);
+    this.grass = new GrassField(hf, heightTex, terrain.mesh.geometry);
+    scene.add(this.grass.group);
     const ocean = buildWater(hf, heightTex, {
       colors: { shallow: '#36dccb', mid: '#0aa6bd', deep: '#07467a' },
     });
@@ -76,6 +81,7 @@ export class WorldModule implements GameModule, WorldService {
     const pool = buildWater(hf, heightTex, {
       colors: { shallow: '#5cc4bb', mid: '#2b97a3', deep: '#1d6f86' },
       foam: 0.35,
+      turbidity: 0.7,
       waves: false,
       geometry: new THREE.CircleGeometry(spring.radius + 2.5, 32).rotateX(-Math.PI / 2),
     });
@@ -88,6 +94,11 @@ export class WorldModule implements GameModule, WorldService {
 
     this.addDecor(scene);
     this.rig = new DayNightRig(scene);
+    this.stopQuality = ctx.graphics.apply((q) => {
+      this.rig.setShadowQuality(q.shadowMapSize, q.shadowDistance);
+      this.grass.setDensity(q.grassDensity);
+      modelDetail.scale = q.modelDetail;
+    });
     this.lights = new LightPool(scene, 4);
     const env = ctx.services.tryGet(Tokens.assets)?.environment;
     if (env) {
@@ -101,6 +112,10 @@ export class WorldModule implements GameModule, WorldService {
 
   start(ctx: GameContext): void {
     this.player = ctx.services.tryGet(Tokens.player);
+  }
+
+  dispose(): void {
+    this.stopQuality?.();
   }
 
   private addSpringRocks(scene: THREE.Scene) {
@@ -200,9 +215,35 @@ export class WorldModule implements GameModule, WorldService {
       const modelKey = hasModel(key) ? key : g.kind;
       const model = getModel(modelKey, cfg.sway, cfg.fallback);
       const items = g.list.map((d) => ({ x: d.x, y: d.y - 0.02, z: d.z, rot: d.rot, scale: d.scale }));
-      const layer = new InstancedLayer(model, items, { drawDistance: cfg.drawDistance, castShadow: cfg.shadow, name: `decor:${key}` });
+      const layer = new InstancedLayer(model, items, {
+        drawDistance: cfg.drawDistance,
+        chunkSize: cfg.chunkSize,
+        castShadow: cfg.shadow,
+        shadowLod: model.lods.length > 1 ? model.lods.length - 1 : undefined,
+        name: `decor:${key}`,
+      });
       scene.add(layer.group);
-      this.decor.push(layer);
+      this.decor.push({ layer, items: g.list });
+    }
+  }
+
+  clearGround(x: number, z: number, radius: number): () => void {
+    const spot = { x, z, radius };
+    this.cleared.add(spot);
+    this.updatePlants(spot);
+    return () => {
+      this.cleared.delete(spot);
+      this.updatePlants(spot);
+    };
+  }
+
+  /** Show or hide the small plants in and around a spot that was cleared or released. */
+  private updatePlants(changed: ClearedSpot) {
+    const inside = (s: ClearedSpot, d: DecorPlacement) => Math.hypot(d.x - s.x, d.z - s.z) < s.radius + 0.3;
+    for (const { layer, items } of this.decor) {
+      items.forEach((d, i) => {
+        if (inside(changed, d)) layer.setVisible(i, ![...this.cleared].some((s) => inside(s, d)));
+      });
     }
   }
 
@@ -233,16 +274,12 @@ export class WorldModule implements GameModule, WorldService {
 
   lateUpdate(): void {
     const focus = this.player?.position ?? new THREE.Vector3();
-    for (const layer of this.decor) layer.update(this.ctx.camera.position);
+    for (const { layer } of this.decor) layer.update(this.ctx.camera.position);
     this.coastRocks?.update(this.ctx.camera.position);
-    this.rig.update(this.time.hours, focus, this.ctx.camera.position);
+    this.grass.update(this.ctx.camera, this.cleared);
+    this.rig.update(this.time.hours, this.ctx.camera.position);
     this.terrainUniforms.uDaylight.value = this.rig.daylight;
-    for (const w of [this.ocean, this.pool]) {
-      w.uSunDir.value.copy(this.rig.sunDir);
-      w.uSunColor.value.copy(this.rig.sunColor).multiplyScalar(this.rig.daylight);
-      w.uSkyColor.value.copy(this.rig.skyColor);
-      w.uLightTint.value.copy(this.rig.lightTint);
-    }
+    for (const w of [this.ocean, this.pool]) w.uLightTint.value.copy(this.rig.lightTint);
     this.lights.update(focus);
   }
 }

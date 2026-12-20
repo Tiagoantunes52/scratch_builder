@@ -44,6 +44,8 @@ export interface WorldService {
   surfaceAt(x: number, z: number): number;
   /** Water depth at a point, to the wavy surface (0 on dry land). */
   waterDepthAt(x: number, z: number): number;
+  /** Keep grass and small plants off a circle (under a building). Returns a function that undoes it. */
+  clearGround(x: number, z: number, radius: number): () => void;
 }
 
 /**

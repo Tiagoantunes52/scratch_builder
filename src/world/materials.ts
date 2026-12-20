@@ -10,7 +10,7 @@ export const sharedUniforms = {
   uOccluderTarget: { value: new THREE.Vector3() },
 };
 
-const propMaterials = new Map<number, THREE.MeshStandardMaterial>();
+const propMaterials = new Map<string, THREE.MeshStandardMaterial>();
 
 const PROP_VERTEX_HEAD = /* glsl */ `
   #include <common>
@@ -66,10 +66,45 @@ const PROP_FRAGMENT_BODY = /* glsl */ `
 `;
 
 /**
- * Adds wind sway and see-through dithering to any standard material.
- * `sway` > 0 bends the model with the wind, more towards the top.
+ * Sunlight shining through thin leaves. Wraps the standard light function, so
+ * it uses each light's own colour and shadow. The light comes out yellower.
  */
-export function applyPropShader<T extends THREE.Material>(mat: T, sway: number): T {
+const LEAF_LIGHT = /* glsl */ `
+  #include <lights_physical_pars_fragment>
+  void RE_Direct_Leaf(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+    RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+    float through = saturate(dot(-geometryNormal, directLight.direction));
+    // Brightest when looking towards the light.
+    through *= 0.55 + 0.9 * pow(saturate(dot(-geometryViewDir, directLight.direction)), 3.0);
+    reflectedLight.directDiffuse += through * directLight.color * BRDF_Lambert(material.diffuseColor) * vec3(1.15, 1.25, 0.45);
+  }
+  #undef RE_Direct
+  #define RE_Direct RE_Direct_Leaf
+`;
+
+/**
+ * Smaller mip levels average a leaf's alpha with the gaps around it, which
+ * would make distant foliage wither away. Raise it again level by level.
+ */
+const LEAF_ALPHA = /* glsl */ `
+  #include <map_fragment>
+  #if defined( USE_MAP ) && defined( USE_ALPHATEST )
+  {
+    vec2 texels = vMapUv * vec2(textureSize(map, 0));
+    vec2 du = dFdx(texels);
+    vec2 dv = dFdy(texels);
+    float mip = max(0.0, 0.5 * log2(max(dot(du, du), dot(dv, dv))));
+    diffuseColor.a *= 1.0 + mip * 0.28;
+  }
+  #endif
+`;
+
+/**
+ * Adds wind sway and see-through dithering to any standard material.
+ * `sway` > 0 bends the model with the wind, more towards the top; `leaf` lets
+ * sunlight shine through.
+ */
+export function applyPropShader<T extends THREE.Material>(mat: T, sway: number, leaf = false): T {
   const swayUniform = { value: sway };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = sharedUniforms.uTime;
@@ -79,27 +114,37 @@ export function applyPropShader<T extends THREE.Material>(mat: T, sway: number):
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', PROP_FRAGMENT_HEAD)
       .replace('#include <clipping_planes_fragment>', PROP_FRAGMENT_BODY);
+    if (leaf) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <lights_physical_pars_fragment>', LEAF_LIGHT)
+        .replace('#include <map_fragment>', LEAF_ALPHA);
+    }
   };
+  mat.customProgramCacheKey = () => `prop|${leaf}`;
+  // Cut-out leaves get soft edges from the pipeline's multisampling.
+  if (leaf && mat.alphaTest > 0) mat.alphaToCoverage = true;
   return mat;
 }
 
 /**
- * Vertex-coloured, flat-shaded material used by all placeholder models.
+ * Vertex-coloured material used by all placeholder models: faceted, or
+ * `smooth` for those that bring their own normals.
  * Every prop dissolves where it would block the view of the player.
  */
-export function propMaterial(sway = 0): THREE.MeshStandardMaterial {
-  const key = Math.round(sway * 100);
+export function propMaterial(sway = 0, smooth = false, leaf = false): THREE.MeshStandardMaterial {
+  const key = `${Math.round(sway * 100)}|${smooth}|${leaf}`;
   let mat = propMaterials.get(key);
   if (mat) return mat;
   mat = applyPropShader(
     new THREE.MeshStandardMaterial({
       vertexColors: true,
-      flatShading: true,
+      flatShading: !smooth,
       roughness: 0.88,
       metalness: 0,
       side: THREE.DoubleSide,
     }),
     sway,
+    leaf,
   );
   propMaterials.set(key, mat);
   return mat;
