@@ -272,7 +272,9 @@ export class UIModule implements GameModule, UIService {
     }
 
     const t = this.time;
-    const sun = t.isNight() ? '🌙' : t.hours < 7 || t.hours > 18 ? '🌅' : '☀️';
+    const w = this.ctx.services.tryGet(Tokens.weather);
+    const fair = t.isNight() ? '🌙' : t.hours < 7 || t.hours > 18 ? '🌅' : '☀️';
+    const sun = w && w.storm > 0.4 ? '⛈️' : w && w.rain > 0.1 ? '🌧️' : w && w.clouds > 0.6 ? '☁️' : fair;
     this.clockEl.textContent = `${sun} Day ${t.day} · ${formatClock(t.hours)}`;
     const amp = this.ctx.config.time.tideAmplitude;
     const tidePct = ((t.tideLevel + amp) / (2 * amp)) * 100;

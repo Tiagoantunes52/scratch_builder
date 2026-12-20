@@ -10,6 +10,7 @@ import type { HeightField } from './world/HeightField';
 import type { IslandData } from './world/IslandGenerator';
 import type { LightPool } from './world/LightPool';
 import type { PhysicsWorld } from './world/Physics';
+import type { RoofSpot } from './world/Rain';
 
 /**
  * Service interfaces shared between modules. Modules depend on these
@@ -154,6 +155,8 @@ export interface BuildingService {
   stationsNear(pos: THREE.Vector3, radius: number): Set<string>;
   /** Metres to the nearest station of a kind; Infinity when there is none. */
   distanceToStation(station: string, pos: THREE.Vector3): number;
+  /** Everything that keeps rain out. */
+  roofs(): RoofSpot[];
   readonly selected: string | null;
   /** Enter build mode with a piece, or leave it with null. */
   select(buildableId: string | null): void;
@@ -170,6 +173,17 @@ export interface ProgressionService {
   completedCount(): number;
   /** Count a named action (e.g. "spring:drink") for milestone checks. */
   recordAction(key: string): void;
+}
+
+export interface WeatherService {
+  /** All 0..1. `clouds`: 0 is fair, 1 overcast. */
+  readonly clouds: number;
+  readonly rain: number;
+  readonly storm: number;
+  /** How soaked the ground is. */
+  readonly wetness: number;
+  /** Brightness of lightning right now. */
+  readonly flash: number;
 }
 
 export interface AudioService {
@@ -211,6 +225,7 @@ export const Tokens = {
   progression: token<ProgressionService>('progression'),
   ui: token<UIService>('ui'),
   audio: token<AudioService>('audio'),
+  weather: token<WeatherService>('weather'),
 };
 
 export type { NeedEffects };

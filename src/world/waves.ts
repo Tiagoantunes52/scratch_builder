@@ -29,6 +29,9 @@ export const WAVES: Wave[] = RAW.map((w) => {
 
 export const WAVE_GRAVITY = 9.8;
 
+/** Set by the weather: a storm scales every wave up. The water shader uses the same number. */
+export const seaState = { scale: 1 };
+
 /**
  * Waves calm down in shallow water: the lagoon only ripples, the open sea
  * beyond the reef swells. (Same formula as in the water shader.)
@@ -49,7 +52,7 @@ function smooth(a: number, b: number, v: number) {
 
 /** Displacement of the surface point that starts at (x, z). */
 export function waveDisplacement(x: number, z: number, time: number, depth: number, out = { x: 0, y: 0, z: 0 }) {
-  const amp = waveAmplitudeScale(depth);
+  const amp = waveAmplitudeScale(depth) * seaState.scale;
   const hor = waveHorizontalScale(depth);
   out.x = 0;
   out.y = 0;

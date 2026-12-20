@@ -78,7 +78,7 @@ async function startGame(save: SaveData | null, seed: number) {
         renderer,
         container: app,
         content,
-        modules: createModules(benchmarkSeconds),
+        modules: createModules({ benchmarkSeconds, weather: params.get('weather') }),
         seed: save?.seed ?? seed,
         save,
         graphics,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MediaManifest } from '../src/assets/AssetLibrary';
 import { soundMix, strideLength, type Surroundings } from '../src/modules/audio/mix';
 
-const noonBeach: Surroundings = { sea: 5, altitude: 1, biome: 'beach', daylight: 1, hours: 12, fire: Infinity };
+const noonBeach: Surroundings = { sea: 5, altitude: 1, biome: 'beach', daylight: 1, hours: 12, fire: Infinity, rain: 0, storm: 0 };
 
 describe('Sound mix', () => {
   it('fades the surf with distance but never quite loses it', () => {
@@ -32,7 +32,7 @@ describe('Sound mix', () => {
     for (const biome of ['deep', 'shallows', 'beach', 'grass', 'jungle', 'rock'] as const)
       for (const hours of [0, 5.5, 7, 12, 18.5, 23])
         for (const sea of [0, 30, 150])
-          for (const v of Object.values(soundMix({ sea, altitude: 30, biome, daylight: hours > 6 && hours < 18 ? 1 : 0, hours, fire: 0 }))) {
+          for (const v of Object.values(soundMix({ sea, altitude: 30, biome, daylight: hours > 6 && hours < 18 ? 1 : 0, hours, fire: 0, rain: 1, storm: 1 }))) {
             expect(v).toBeGreaterThanOrEqual(0);
             expect(v).toBeLessThanOrEqual(1);
           }

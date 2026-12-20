@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
-import { clamp, smoothstep } from '../core/math';
+import { clamp, lerp, smoothstep } from '../core/math';
 import { SHADOW_PROXY_LAYER } from './InstancedLayer';
 import { SKY_GLSL, skyUniforms } from './skyShader';
 
@@ -49,6 +49,13 @@ const KEYS: SkyKey[] = [
   { h: 19.4, zenith: '#0f1733', horizon: '#40335c', sun: '#a9bbff', sunI: 0.6, hemiSky: '#46507e', hemiGround: '#1e1f2a', hemiI: 0.45, tint: '#3c4466' },
   { h: 24, ...NIGHT },
 ];
+
+/** The parts of the weather the sky shows, each 0..1. */
+export interface SkyWeather {
+  clouds: number;
+  rain: number;
+  flash: number;
+}
 
 const WHITE = new THREE.Color(1, 1, 1);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -192,7 +199,7 @@ export class DayNightRig {
     this.sun.shadow.camera.far = distance;
   }
 
-  update(hours: number, cameraPos: THREE.Vector3): void {
+  update(hours: number, cameraPos: THREE.Vector3, weather: SkyWeather = { clouds: 0, rain: 0, flash: 0 }): void {
     const { k0, k1, t } = this.sample(hours);
     const u = skyUniforms;
     this.mix(u.uZenith.value, k0.zenith, k1.zenith, t);
@@ -203,6 +210,19 @@ export class DayNightRig {
     this.mix(this.hemi.groundColor, k0.hemiGround, k1.hemiGround, t);
     this.hemi.intensity = k0.hemiI + (k1.hemiI - k0.hemiI) * t;
     if (this.env) this.hemi.intensity *= 0.35;
+    // Bad weather: grey sky, less sun, and rain that hides the distance.
+    const { clouds, rain, flash } = weather;
+    for (const [c, dim] of [[u.uZenith.value, 0.45], [u.uHorizon.value, 0.52], [this.hemi.color, 0.95]] as const) {
+      const grey = (c.r * 0.21 + c.g * 0.72 + c.b * 0.07) * (1 - (1 - dim) * rain);
+      c.lerp(this.key.a.setRGB(grey * 0.93, grey * 0.99, grey * 1.08), clouds * 0.82);
+    }
+    this.lightTint.multiplyScalar(1 - 0.38 * clouds);
+    // Clouds spread the sunlight they block over the whole sky.
+    this.hemi.intensity = this.hemi.intensity * (1 + 2.4 * clouds) + flash * 2.2;
+    this.fog.near = lerp(140, 18, rain);
+    this.fog.far = lerp(760, 300, rain);
+    u.uCloudiness.value = clouds;
+    u.uFlash.value = flash;
     this.fog.color.copy(u.uHorizon.value);
 
     // Sun arc: rises in the east (+x), sets in the west (-x), tilted south.
@@ -222,6 +242,7 @@ export class DayNightRig {
     // Clouds: white by day, the sun's colour at dusk, barely there at night.
     u.uCloudLit.value.copy(this.sunColor).lerp(WHITE, 0.35).multiplyScalar(0.04 + 1.25 * this.daylight);
     u.uCloudShade.value.copy(u.uZenith.value).lerp(u.uHorizon.value, 0.6).multiplyScalar(0.5 + 0.22 * this.daylight);
+    u.uCloudLit.value.lerp(u.uHorizon.value, clouds * 0.75).multiplyScalar(1 - 0.2 * rain);
     this.turnStars(h);
 
     // One shadow-casting light: the sun by day, the moon by night, fading out
@@ -235,7 +256,7 @@ export class DayNightRig {
       this.sun.intensity *= 0.8;
       const s = this.env.scene;
       // Bright by day, faint and tinted by the time-of-day colour otherwise.
-      s.environmentIntensity = 0.015 + 0.24 * this.daylight;
+      s.environmentIntensity = (0.015 + 0.24 * this.daylight) * (1 - 0.15 * clouds);
       if (this.sunDir.y > -0.1) s.environmentRotation.y = this.env.azimuth - Math.atan2(this.sunDir.z, this.sunDir.x);
     }
 

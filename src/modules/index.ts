@@ -12,6 +12,8 @@ import { PlayerModule } from './player/PlayerModule';
 import { ProgressionModule } from './progression/ProgressionModule';
 import { ResourceNodesModule } from './resources/ResourceNodesModule';
 import { TimeModule } from './time/TimeModule';
+import { CLEAR, presetWeather } from './weather/forecast';
+import { WeatherModule } from './weather/WeatherModule';
 import { WorldModule } from './world/WorldModule';
 
 /**
@@ -20,11 +22,13 @@ import { WorldModule } from './world/WorldModule';
  *
  * To add a feature (e.g. puzzles), write a GameModule and add it here.
  *
- * `benchmarkSeconds` adds the rendering benchmark (`?perf`).
+ * `benchmarkSeconds` adds the rendering benchmark (`?perf`), `weather` fixes
+ * the weather (`?weather=storm`). Benchmarks have fair weather unless told otherwise.
  */
-export function createModules(benchmarkSeconds?: number): GameModule[] {
+export function createModules({ benchmarkSeconds, weather }: { benchmarkSeconds?: number; weather?: string | null } = {}): GameModule[] {
   return [
     new TimeModule(),
+    new WeatherModule(presetWeather(weather) ?? (benchmarkSeconds ? CLEAR : undefined)),
     new WorldModule(),
     new BirdsModule(),
     new InventoryModule(),

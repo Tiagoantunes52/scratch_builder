@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GameContext, GameModule } from '../../core/Module';
-import { Tokens, type PlayerService, type TimeService, type WorldService } from '../../services';
+import { Tokens, type PlayerService, type TimeService, type WeatherService, type WorldService } from '../../services';
 import { GrassField, type ClearedSpot } from '../../world/GrassField';
 import { CloudShadows, cloudCoverAt, ShadeMap } from '../../world/groundLight';
 import type { HeightField } from '../../world/HeightField';
@@ -14,7 +14,7 @@ import { PhysicsWorld } from '../../world/Physics';
 import { DayNightRig } from '../../world/Sky';
 import { buildTerrainMesh, type TerrainLayer, type TerrainTextures, type TerrainUniforms } from '../../world/TerrainMesh';
 import { buildWater, createHeightTexture, type WaterUniforms } from '../../world/Water';
-import { waveHeight } from '../../world/waves';
+import { seaState, waveHeight } from '../../world/waves';
 
 /** How each kind of ground decoration is drawn. */
 const DECOR: Record<DecorKind, { sway: number; drawDistance: number; chunkSize?: number; shadow?: boolean; fallback?: string }> = {
@@ -38,6 +38,7 @@ export class WorldModule implements GameModule, WorldService {
   private ctx!: GameContext;
   private time!: TimeService;
   private player?: PlayerService;
+  private weather?: WeatherService;
   private rig!: DayNightRig;
   private terrainUniforms!: TerrainUniforms;
   private ocean!: WaterUniforms;
@@ -118,6 +119,7 @@ export class WorldModule implements GameModule, WorldService {
 
   start(ctx: GameContext): void {
     this.player = ctx.services.tryGet(Tokens.player);
+    this.weather = ctx.services.tryGet(Tokens.weather);
   }
 
   dispose(): void {
@@ -248,7 +250,7 @@ export class WorldModule implements GameModule, WorldService {
   }
 
   sunThroughClouds(x: number, z: number): number {
-    return 1 - cloudCoverAt(x, z, this.elapsed, this.rig.lightDir);
+    return 1 - cloudCoverAt(x, z, this.elapsed, this.rig.lightDir, this.weather?.clouds ?? 0);
   }
 
   /** Show or hide the small plants in and around a spot that was cleared or released. */
@@ -281,6 +283,7 @@ export class WorldModule implements GameModule, WorldService {
     sharedUniforms.uTime.value = this.elapsed;
     const level = this.waterLevel();
     this.ocean.uWaterLevel.value = level;
+    this.ocean.uWaveScale.value = seaState.scale;
     this.terrainUniforms.uWaterLevel.value = level;
     // Move the physics world forward (applies the player's last move).
     this.physics.step(dt);
@@ -291,9 +294,9 @@ export class WorldModule implements GameModule, WorldService {
     for (const { layer } of this.decor) layer.update(this.ctx.camera.position);
     this.coastRocks?.update(this.ctx.camera.position);
     this.grass.update(this.ctx.camera, this.cleared);
-    this.rig.update(this.time.hours, this.ctx.camera.position);
+    this.rig.update(this.time.hours, this.ctx.camera.position, this.weather);
     this.terrainUniforms.uDaylight.value = this.rig.daylight;
-    this.clouds.update(this.elapsed, this.rig.lightDir);
+    this.clouds.update(this.elapsed, this.rig.lightDir, this.weather?.clouds ?? 0);
     this.shade.update();
     const { x, z } = this.ctx.camera.position;
     skyUniforms.uSunClear.value = this.sunThroughClouds(x, z);

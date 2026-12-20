@@ -22,6 +22,8 @@ export interface GameEvents {
   'player:slept': { day: number };
   'player:respawnSet': { x: number; z: number };
 
+  'weather:thunder': { distance: number };
+
   'ui:toast': { text: string; kind?: 'info' | 'good' | 'warn' };
   'ui:panel': { panel: string | null };
 

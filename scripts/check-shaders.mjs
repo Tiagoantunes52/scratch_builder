@@ -71,7 +71,7 @@ try {
   ({ sessionId: session } = await webdriver('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': options } } }));
   const run = (script) => webdriver('POST', `/session/${session}/execute/sync`, { script, args: [] });
 
-  await webdriver('POST', `/session/${session}/url`, { url: `${server.resolvedUrls.local[0]}?seed=1234&quality=high` });
+  await webdriver('POST', `/session/${session}/url`, { url: `${server.resolvedUrls.local[0]}?seed=1234&quality=high&weather=storm` });
   await run(`window.__problems = [];
     const error = console.error;
     console.error = (...args) => { window.__problems.push(args.join(' ').slice(0, 600)); error(...args); };

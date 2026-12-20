@@ -34,6 +34,7 @@ Useful URL options while developing:
 - `?continue`: skip the start screen and load the save
 - `?seed=1234&perf`: run the rendering benchmark, one 90-second camera orbit (`&perf=20` for 20 seconds). See [Rendering](#rendering).
 - `?quality=low` (or `medium`, `high`): override the graphics setting for this visit
+- `?weather=storm` (or `rain`, `cloudy`, `clear`): keep one kind of weather
 
 In the browser console, `__game` is the running game and `__tokens` the service tokens, e.g.
 `__game.ctx.services.get(__tokens.inventory).give('palm_log', 10)`.
@@ -55,6 +56,7 @@ In the browser console, `__game` is the running game and `__tokens` the service 
 
 - **Procedural island** (seeded): beach, a wide shallow lagoon with sandbars, grassland, jungle, and rocky highlands around an old volcanic peak, plus a freshwater spring inland.
 - **Day/night cycle** (16 real minutes per day) and **real tides** (two highs and two lows a day). Tide pools with shellfish can only be reached at low tide.
+- **Weather**: passing clouds, rain and thunderstorms, with higher waves and stronger wind. Roofs keep the rain out.
 - **Rolling ocean waves** that calm down over the shallow lagoon, with whitecaps and shore foam. When you swim, you ride the same waves you see.
 - **Physics engine** (Rapier): solid buildings, trees and rocks, slopes too steep to walk up, and steps you can climb.
 - **Needs**: hunger and thirst drain slowly. If they run out you lose health, and at zero you collapse and wake up at home the next morning. Nothing is lost.
@@ -231,9 +233,18 @@ three.js's ready-made ambient occlusion (`GTAOPass`) ignores cut-out leaves and 
 
 **Two GPUs?** Browsers often pick the integrated one; the benchmark shows which. On Linux with an NVIDIA card, close Firefox completely and start it with `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia firefox`.
 
+### Weather
+
+`modules/weather` is where everything reads the weather from (`Tokens.weather`): clouds, rain, storm, how wet the ground is, and lightning.
+
+- `forecast.ts` works it out from the island's seed and the game time alone, so it's the same after loading or sleeping, and saves don't store it. Change how often it rains with the thresholds there.
+- It drives the sky, cloud shadows and fog (`Sky.ts`, `groundLight.ts`), wet surfaces (`applyGroundLight`), wind in plants (`uGale`), wave height (`seaState` in `waves.ts`, shared by the water shader and swimming) and the sound mix.
+- Rain and splashes (`world/Rain.ts`) are placed by the GPU around the camera. `building.roofs()` lists the spots that stay dry.
+- Lightning is one soft swell per strike, on purpose: rapid flashing can trigger seizures.
+
 ### Sound
 
-`modules/audio` plays recordings: surf, wind, birds, crickets, campfires, gulls and footsteps. `mix.ts` decides how loud each one is from the place and the time of day; change the balance there. Surf is made of single waves overlapping at random, so it never sounds looped. Browsers stay silent until the player first clicks or presses a key.
+`modules/audio` plays recordings: surf, wind, rain, thunder, birds, crickets, campfires, gulls and footsteps. `mix.ts` decides how loud each one is from the place and the time of day; change the balance there. Surf is made of single waves overlapping at random, so it never sounds looped. Browsers stay silent until the player first clicks or presses a key.
 
 The files in `public/assets/media/` come from `npm run media` (`scripts/build-media.mjs`, needs ffmpeg), which trims, levels and loops the downloads listed there. All sounds are CC0. To add one: save it in `assets-src/media/`, add its source and an entry in `SOUNDS`, run the script, and play it with `this.play('name', gain)`.
 
@@ -290,7 +301,7 @@ Add it to `createModules()`. Nothing else needs to change. A puzzle can pause th
 
 ## Ideas for next steps
 
-- Storms that test your buildings (the wave list can be scaled per weather); durability for tools and pieces
+- Storms that damage buildings and put out campfires; collecting rainwater; durability for tools and pieces
 - Floating items and a raft, using `surfaceAt` for buoyancy
 - Farming (coconut sprouts, taro), clay and a kiln, more tool tiers
 - Raft or canoe to reach the neighbouring islets at low tide
