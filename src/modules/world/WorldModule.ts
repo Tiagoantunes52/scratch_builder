@@ -1,3 +1,5 @@
+import { showInReflection } from '../../core/layers';
+import { mirror } from '../../core/sceneTextures';
 import * as THREE from 'three';
 import type { GameContext, GameModule } from '../../core/Module';
 import { Tokens, type PlayerService, type TimeService, type WeatherService, type WorldService } from '../../services';
@@ -74,13 +76,14 @@ export class WorldModule implements GameModule, WorldService {
 
     const terrain = buildTerrainMesh(hf, this.terrainTextures(ctx), { pond: this.island.spring });
     this.terrainUniforms = terrain.uniforms;
-    scene.add(terrain.mesh);
+    scene.add(showInReflection(terrain.mesh));
 
     const heightTex = createHeightTexture(hf);
     this.grass = new GrassField(hf, heightTex, terrain.mesh.geometry);
     scene.add(this.grass.group);
     const ocean = buildWater(hf, heightTex, {
       colors: { shallow: '#36dccb', mid: '#0aa6bd', deep: '#07467a' },
+      mirror: true,
     });
     this.ocean = ocean.uniforms;
     // The wave grid follows the camera (snapped, so waves don't shimmer).
@@ -188,7 +191,7 @@ export class WorldModule implements GameModule, WorldService {
     const items = this.island.coastRocks;
     if (!items.length || !hasModel('coast_rocks')) return;
     const model = getModel('coast_rocks');
-    const layer = new InstancedLayer(model, items, { castShadow: true, shadowLod: model.lods.length - 1, name: 'scenery:coast_rocks' });
+    const layer = new InstancedLayer(model, items, { castShadow: true, shadowLod: model.lods.length - 1, reflect: true, name: 'scenery:coast_rocks' });
     scene.add(layer.group);
     this.coastRocks = layer;
     const parts = model.lods[model.lods.length - 1].parts;
@@ -230,6 +233,7 @@ export class WorldModule implements GameModule, WorldService {
         drawDistance: cfg.drawDistance,
         chunkSize: cfg.chunkSize,
         castShadow: cfg.shadow,
+        reflect: cfg.shadow,
         shadowLod: model.lods.length > 1 ? model.lods.length - 1 : undefined,
         name: `decor:${key}`,
       });
@@ -292,6 +296,9 @@ export class WorldModule implements GameModule, WorldService {
     this.ocean.uWaterLevel.value = level;
     this.ocean.uWaveScale.value = seaState.scale;
     this.terrainUniforms.uWaterLevel.value = level;
+    mirror.level = level;
+    // From under the surface there's nothing to mirror.
+    mirror.active = this.ctx.camera.position.y > level + 0.1;
     // Move the physics world forward (applies the player's last move).
     this.physics.step(dt);
   }

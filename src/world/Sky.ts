@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { REFLECTION_LAYER } from '../core/layers';
 import { SunLight } from 'three/examples/jsm/lights/SunLight.js';
 import { clamp, lerp, smoothstep } from '../core/math';
 import { SHADOW_PROXY_LAYER } from './InstancedLayer';
@@ -174,6 +175,9 @@ export class DayNightRig {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.05;
     scene.add(this.sun, this.hemi);
+    // Light what the sea mirrors too.
+    this.sun.layers.enable(REFLECTION_LAYER);
+    this.hemi.layers.enable(REFLECTION_LAYER);
     scene.fog = this.fog;
   }
 

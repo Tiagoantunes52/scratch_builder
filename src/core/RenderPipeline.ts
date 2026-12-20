@@ -3,7 +3,10 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { Bloom } from './Bloom';
 import type { QualitySettings } from './graphics';
+import { directShare } from '../world/groundLight';
 import { OVERLAY_LAYER } from './layers';
+import { PlanarReflection } from './PlanarReflection';
+import { mirror, sceneTextures } from './sceneTextures';
 import { ResolutionGovernor } from './ResolutionGovernor';
 
 export interface FrameStats {
@@ -83,6 +86,7 @@ export class RenderPipeline {
   private readonly ao: N8AOPass;
   private readonly occlusionMesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly bloom = new Bloom();
+  private readonly reflection = new PlanarReflection();
   private readonly final: THREE.ShaderMaterial;
   private readonly quad: FullScreenQuad;
   private readonly size = new THREE.Vector2(1, 1);
@@ -138,6 +142,10 @@ export class RenderPipeline {
       depthWrite: false,
     });
     this.quad = new FullScreenQuad(this.final);
+    sceneTextures.uSceneColor.value = this.hdr.texture;
+    sceneTextures.uSceneDepth.value = this.hdr.depthTexture;
+    sceneTextures.uReflection.value = this.reflection.target.texture;
+    sceneTextures.uReflMatrix.value = this.reflection.textureMatrix;
   }
 
   applyQuality(q: QualitySettings): void {
@@ -178,6 +186,8 @@ export class RenderPipeline {
     this.hdr.setSize(w, h);
     this.occlusion.setSize(w, h);
     this.bloom.setSize(w, h);
+    this.reflection.setSize(w, h);
+    sceneTextures.uResolution.value.set(w, h);
   }
 
   setSize(width: number, height: number): void {
@@ -206,6 +216,14 @@ export class RenderPipeline {
     const { renderer, scene, camera } = this;
     const q = this.quality;
     const { mask } = camera.layers;
+    const reflect = !!q?.reflections && mirror.active && camera instanceof THREE.PerspectiveCamera;
+    sceneTextures.uReflect.value = reflect ? 1 : 0;
+    if (reflect) {
+      directShare.value = false;
+      this.reflection.render(renderer, scene, camera, mirror.level);
+      directShare.value = true;
+    }
+    if (camera instanceof THREE.PerspectiveCamera) sceneTextures.uNearFar.value.set(camera.near, camera.far);
     renderer.setRenderTarget(this.hdr);
     renderer.render(scene, camera);
     if (q && q.ambientOcclusion !== 'off') this.ao.render(renderer, this.occlusion, null, dt);
@@ -238,6 +256,7 @@ export class RenderPipeline {
     this.hdr.dispose();
     this.occlusion.dispose();
     this.bloom.dispose();
+    this.reflection.dispose();
     this.final.dispose();
     this.quad.dispose();
   }

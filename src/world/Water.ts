@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { drawAsOverlay } from '../core/layers';
+import { sceneTextures } from '../core/sceneTextures';
 import type { HeightField } from './HeightField';
 import { sharedUniforms } from './materials';
 import { SKY_GLSL, skyUniforms } from './skyShader';
@@ -138,6 +139,14 @@ const fragmentShader = /* glsl */ `
   uniform float uFoamAmount;
   uniform float uTurbidity;
   uniform float uSunClear;
+  uniform sampler2D uSceneColor;
+  uniform sampler2D uSceneDepth;
+  uniform vec2 uResolution;
+  uniform vec2 uNearFar;
+  uniform sampler2D uReflection;
+  uniform mat4 uReflMatrix;
+  uniform float uReflect;
+  uniform float uMirror;
   varying vec3 vWorld;
   varying vec3 vWaveNormal;
   varying float vCrest;
@@ -151,6 +160,11 @@ const fragmentShader = /* glsl */ `
     vec2 f = fract(p);
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+  }
+  // Distance from the camera plane, from a depth buffer value.
+  float viewDistance(float d) {
+    float z = d * 2.0 - 1.0;
+    return 2.0 * uNearFar.x * uNearFar.y / (uNearFar.y + uNearFar.x - z * (uNearFar.y - uNearFar.x));
   }
   float ripples(vec2 p, float t) {
     return vnoise(p * 0.9 - vec2(t * 0.09, -t * 0.07)) * 0.55
@@ -175,46 +189,69 @@ const fragmentShader = /* glsl */ `
     // Distant waves hide each other's grazing sides, so the far sea mirrors less.
     float fres = 0.02 + 0.98 * pow(1.0 - facing, 5.0) * mix(1.0, 0.55, smoothstep(40.0, 400.0, camDist));
 
-    // Reflection: the sky itself, plus the sun's glitter.
+    // What lies behind the surface (RenderPipeline drew it first), bent by the waves.
+    // How far the light travels through water is what colours it.
+    vec2 screen = gl_FragCoord.xy / uResolution;
+    float surfaceZ = viewDistance(gl_FragCoord.z);
+    float perZ = camDist / max(surfaceZ, 1e-3); // along the view ray, per unit of camera depth
+    float thick = max(viewDistance(texture2D(uSceneDepth, screen).r) - surfaceZ, 0.0) * perZ;
+    vec2 bent = screen + n.xz * 0.045 * clamp(thick * 0.3, 0.0, 1.0) / max(surfaceZ * 0.04, 1.0);
+    // Bent onto something in front of the water (a leg, a rock): don't.
+    float bentThick = (viewDistance(texture2D(uSceneDepth, bent).r) - surfaceZ) * perZ;
+    float keep = smoothstep(-0.05, 0.25, bentThick);
+    bent = mix(screen, bent, keep);
+    thick = mix(thick, max(bentThick, 0.0), keep);
+    vec3 behind = texture2D(uSceneColor, bent).rgb;
+    // Red goes first, then green: shallows turn turquoise, depths blue.
+    vec3 through = exp(-vec3(2.3, 0.45, 0.36) * uTurbidity * thick);
+
+    // Reflection: the sky, the island mirrored over it, and the sun's glitter.
     vec3 r = reflect(-viewDir, n);
     r = normalize(vec3(r.x, abs(r.y) + 0.02, r.z));
     vec3 reflected = skyGradient(r);
     if (fres > 0.06) reflected = addClouds(reflected, r, 2);
+    if (uReflect * uMirror > 0.0) {
+      vec4 m = uReflMatrix * vec4(vWorld.x, uWaterLevel, vWorld.z, 1.0);
+      vec2 at = m.xy / m.w + n.xz * 0.06 / max(1.0, camDist * 0.02);
+      // Rougher, blurrier further off, where each pixel covers many waves.
+      vec4 island = texture2D(uReflection, at, clamp(log2(camDist * 0.08 + 1.0), 0.0, 4.0));
+      reflected = reflected * (1.0 - island.a) + island.rgb;
+    }
     float glint = max(dot(r, uSunDir), 0.0);
     vec3 sparkle = uSunColor * (pow(glint, 600.0) * 14.0 + pow(glint, 60.0) * 0.35) * (1.0 - uNight) * uSunClear;
     float moonGlint = max(dot(r, uMoonDir), 0.0);
     sparkle += vec3(0.5, 0.6, 0.85) * (pow(moonGlint, 350.0) * 2.2 + pow(moonGlint, 36.0) * 0.07) * uNight * uSunClear;
 
-    // Light scattered back by the water: more of it the further you look
-    // through. The seabed dims and turns blue-green by itself (TerrainMesh).
+    // Light scattered back by the water itself, more of it the further you look through.
     vec3 body = mix(uShallow, uMid, smoothstep(0.0, 1.8, depth));
     body = mix(body, uDeep, smoothstep(1.8, 9.0, depth));
     // Light passing through the thin top of a crest looks greener.
     body = mix(body, uShallow, clamp(vCrest, 0.0, 1.0) * 0.25 * smoothstep(3.0, 9.0, depth));
-    float path = depth * (1.0 + 0.8 * (1.0 - viewDir.y));
-    float clear = exp(-path * uTurbidity);
+    vec3 water = behind * through + body * uLightTint * (1.0 - through);
 
     // Foam: where waves wash onto the sand (moves with them), rolling lines
     // in the shallows, and whitecaps on the tallest crests out at sea.
     float fn = vnoise(vWorld.xz * 2.2 + uTime * 0.25);
     float bubbles = vnoise(vWorld.xz * 9.0 - uTime * 0.4) * 0.6 + vnoise(vWorld.xz * 21.0 + uTime * 0.3) * 0.4;
-    float shore = 1.0 - smoothstep(0.0, 0.22, depth);
+    // Broken into patches that drift with the waves, never a solid rim along the beach.
+    float shore = (1.0 - smoothstep(0.0, 0.22, depth)) * smoothstep(0.3, 0.75, vnoise(vWorld.xz * 0.55 + uTime * 0.12) * 0.6 + fn * 0.4);
     float lines = smoothstep(0.8, 1.0, sin(depth * 16.0 - uTime * 2.0 + vnoise(vWorld.xz * 0.6) * 5.0)) * (1.0 - smoothstep(0.08, 0.55, depth));
     float caps = smoothstep(0.62, 0.95, vCrest) * smoothstep(0.35, 0.8, vnoise(vWorld.xz * 0.7 + uTime * 0.1)) * smoothstep(4.0, 10.0, depth);
-    float foam = clamp(shore * (0.45 + fn * 0.7) + lines * fn * 0.7 + caps * (0.5 + fn * 0.5), 0.0, 1.0);
+    // Where the water is thin over anything (rocks, a swimmer, the beach), in drifting patches.
+    float contact = (1.0 - smoothstep(0.02, 0.3, thick)) * smoothstep(0.35, 0.65, vnoise(vWorld.xz * 0.9 + uTime * 0.15)) * 0.6;
+    float foam = clamp(shore * (0.35 + fn * 0.65) + lines * fn * 0.7 + caps * (0.5 + fn * 0.5) + contact, 0.0, 1.0);
     foam = smoothstep(0.25, 0.85, foam * (0.55 + bubbles * 0.9)) * uFoamAmount;
 
-    // Premultiplied: what this surface adds, and how much of the bottom it hides.
-    vec3 col = reflected * fres + sparkle + body * uLightTint * (1.0 - fres) * (1.0 - clear);
-    float alpha = 1.0 - (1.0 - fres) * clear;
-    col = mix(col, vec3(0.86, 0.9, 0.9) * uLightTint * (1.0 - 0.55 * uNight), foam * 0.9);
-    alpha = mix(alpha, 1.0, foam * 0.9);
-    // Fog on the surface only; whatever shows through has its own.
+    // A film a few centimetres thin hardly reflects: the waterline melts into the wet sand.
+    float film = smoothstep(0.0, 0.12 + camDist * 5e-4, thick);
+    vec3 col = mix(water, reflected, fres * film) + sparkle * film;
+    col = mix(col, vec3(0.86, 0.9, 0.9) * uLightTint * (1.0 - 0.55 * uNight), foam * 0.8);
+    // Fog on the surface only; what's behind it was fogged when it was drawn.
     #ifdef USE_FOG
-      col = mix(col, fogColor * alpha, smoothstep(fogNear, fogFar, vFogDepth));
+      col = mix(col, fogColor, smoothstep(fogNear, fogFar, vFogDepth) * film);
     #endif
     // Linear HDR: RenderPipeline does the tone mapping.
-    gl_FragColor = vec4(col, alpha);
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
@@ -227,7 +264,7 @@ const fragmentShader = /* glsl */ `
 export function buildWater(
   hf: HeightField,
   heightTex: THREE.DataTexture,
-  opts: { colors: WaterColors; foam?: number; turbidity?: number; waves?: boolean; geometry?: THREE.BufferGeometry },
+  opts: { colors: WaterColors; foam?: number; turbidity?: number; waves?: boolean; mirror?: boolean; geometry?: THREE.BufferGeometry },
 ): { mesh: THREE.Mesh; uniforms: WaterUniforms } {
   const uniforms: WaterUniforms = {
     uWaterLevel: { value: 0 },
@@ -238,15 +275,19 @@ export function buildWater(
   const material = new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
+    // It blends with what's behind it itself (see the refraction above).
     transparent: true,
-    premultipliedAlpha: true,
+    blending: THREE.NoBlending,
     depthWrite: false,
     fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog]) as Record<string, THREE.IUniform>,
   });
   Object.assign(material.uniforms, {
     ...skyUniforms,
+    ...sceneTextures,
     ...uniforms,
+    /** Only the sea mirrors the island: the pool lies higher than its mirror. */
+    uMirror: { value: opts.mirror ? 1 : 0 },
     uTime: sharedUniforms.uTime,
     uWaves: { value: WAVES.map((w) => new THREE.Vector4(w.dirX, w.dirZ, w.steepness, w.wavelength)) },
     uHeightTex: { value: heightTex },

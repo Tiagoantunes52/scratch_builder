@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { REFLECTION_LAYER } from '../core/layers';
 import type { Model } from './models/registry';
 
 /**
@@ -36,6 +37,8 @@ export interface LayerOptions {
    * detailed near models don't cost twice.
    */
   shadowLod?: number;
+  /** Also show in the sea's reflection (big things only: it costs a second draw). */
+  reflect?: boolean;
   name?: string;
 }
 
@@ -135,6 +138,7 @@ export class InstancedLayer {
       mesh.receiveShadow = opts.receiveShadow ?? true;
       mesh.visible = false;
       mesh.count = 0;
+      if (opts.reflect) mesh.layers.enable(REFLECTION_LAYER);
       this.group.add(mesh);
       return mesh;
     };

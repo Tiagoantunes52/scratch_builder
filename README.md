@@ -222,9 +222,10 @@ The player is a skinned Quaternius body. It all shares one skeleton, so any body
 
 `core/RenderPipeline.ts` draws the scene into a linear HDR buffer and tone maps it once at the end. Custom shaders must output linear colour and leave tone mapping to it. The order is:
 
+0. On high and ultra, the island mirrored in the sea, at half resolution (`core/PlanarReflection.ts`). Only objects on `REFLECTION_LAYER` (`showInReflection` in `core/layers.ts`) are drawn there: terrain, trees, rocks, buildings, and the lights.
 1. Everything solid, with its depth.
 2. **Ambient occlusion** from that depth, with [N8AO](https://github.com/N8python/n8ao): soft shade where surfaces meet. It only darkens ambient light: solid materials write the sunlit share of their light into the alpha channel (`DIRECT_SHARE` in `world/groundLight.ts`). Cut-out leaves are left out, or tree crowns would turn black.
-3. **See-through things** (water, rain, fire, build previews), drawn over the result. Put new ones on `OVERLAY_LAYER` with `drawAsOverlay` (`core/layers.ts`). No lights reach that layer, so their materials must light themselves.
+3. **See-through things** (water, rain, fire, build previews), drawn over the result. They can read the solid scene's colour and depth from `core/sceneTextures.ts`: the water uses them for refraction. Put new ones on `OVERLAY_LAYER` with `drawAsOverlay` (`core/layers.ts`). No lights reach that layer, so their materials must light themselves.
 4. **Bloom** (`core/Bloom.ts`), then tone mapping (Khronos Neutral).
 
 
@@ -266,7 +267,7 @@ Waves are a sum of five **Gerstner waves** (`world/waves.ts`). The same list dri
 - the water shader (`world/Water.ts`), which moves the ocean surface on the GPU;
 - `waveHeight()` on the CPU, which gives gameplay the exact height of that surface.
 
-The colour comes from two places: the seabed loses red light with depth (`TerrainMesh.ts`, which also draws the caustics), and the surface adds sky reflections and the blue scattered back by the water.
+The water shader sees the seabed (or a rock, or your legs) through the surface, bent by the waves, and dims it by how far the light travels through water: red goes first, so shallows look turquoise and depths blue. On top come the sky, the island mirrored in the sea (high and ultra), the sun's glitter and foam. `TerrainMesh.ts` draws the caustics on the seabed, and tints it itself only when the camera is under water.
 
 So anything that asks `world.surfaceAt(x, z)` (swimming, the camera, later boats or floating items) matches what's on screen. Waves shrink with depth, so the lagoon stays calm and the open sea rolls. The ocean is a round mesh that follows the camera, dense up close and sparse far away.
 
