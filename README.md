@@ -220,18 +220,22 @@ The player is a skinned Quaternius body. It all shares one skeleton, so any body
 
 ### Rendering
 
-`core/RenderPipeline.ts` draws the scene into a linear HDR buffer and tone maps it once at the end. Custom shaders must output linear colour and leave tone mapping to it. New full-screen effects go there as extra passes.
+`core/RenderPipeline.ts` draws the scene into a linear HDR buffer and tone maps it once at the end. Custom shaders must output linear colour and leave tone mapping to it. The order is:
+
+1. Everything solid, with its depth.
+2. **Ambient occlusion** from that depth, with [N8AO](https://github.com/N8python/n8ao): soft shade where surfaces meet. It only darkens ambient light: solid materials write the sunlit share of their light into the alpha channel (`DIRECT_SHARE` in `world/groundLight.ts`). Cut-out leaves are left out, or tree crowns would turn black.
+3. **See-through things** (water, rain, fire, build previews), drawn over the result. Put new ones on `OVERLAY_LAYER` with `drawAsOverlay` (`core/layers.ts`). No lights reach that layer, so their materials must light themselves.
+4. **Bloom** (`core/Bloom.ts`), then tone mapping (Khronos Neutral).
+
 
 - **Sun and shadows** (`world/Sky.ts`): three.js's `SunLight` fits two shadow cascades to the view. Light tree stand-ins for shadows live on `SHADOW_PROXY_LAYER`, which the shadow camera must have enabled.
 - **Sky** (`world/skyShader.ts`): the sky and clouds are one GLSL function of direction. The dome draws it and the water reflects it, so they always match.
 - **Leaves** (`world/materials.ts`): sunlight shines through them, in the sun's colour and respecting shadows. Asset materials count as leaves by name (`LEAF_MATERIALS` in `AssetLibrary.ts`).
 - **Grass** (`world/GrassField.ts`): two patches follow the camera, a fine one and a coarse one. The vertex shader places every blade using the terrain's height and cover, and takes its colour from the ground. It's only visual, and never saved.
-- **Quality** (`core/graphics.ts`): low, medium or high, chosen in the pause menu and applied at once. It's stored per device, not in the save. On low and medium, `core/ResolutionGovernor.ts` also lowers the resolution while the game runs slowly, and raises it again when it can.
+- **Quality** (`core/graphics.ts`): low, medium, high or ultra, chosen in the pause menu and applied at once. It's stored per device, not in the save. Until the player picks one, the game starts on high with a dedicated graphics card and on medium otherwise. Except on ultra, `core/ResolutionGovernor.ts` also lowers the resolution while the game runs slowly, and raises it again when it can.
 - **Ground light** (`world/groundLight.ts`): shadows of the drifting clouds, and dimmer ambient light under trees and buildings (`world.addShade`). Both are small textures read per vertex. A new lit material needs `applyGroundLight` (or `receiveGroundLight`) to match its surroundings.
 - **Night sky**: NASA's star map, turning with the hours.
 - **Cleared ground**: `world.clearGround(x, z, radius)` keeps grass and small plants off a spot, e.g. under a campfire, until you call the function it returns.
-
-three.js's ready-made ambient occlusion (`GTAOPass`) ignores cut-out leaves and turns tree crowns black, so it isn't used.
 
 **Benchmark:** `?seed=1234&perf` waits for the GPU on every frame, so "Render + GPU" is the real cost of a frame even when the display caps the frame rate. The result also lands in `__benchmark` in the console. Only compare runs with the same GPU, resolution and quality.
 

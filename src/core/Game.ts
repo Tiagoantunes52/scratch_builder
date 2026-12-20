@@ -67,8 +67,9 @@ export class Game implements GameControls {
 
     const renderer = opts.renderer ?? new THREE.WebGLRenderer(RENDERER_OPTIONS);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    // Keeps the sky blue and leaves green where ACES bleaches them (and AgX greys them).
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 0.95;
     renderer.shadowMap.enabled = true;
     // Already soft-edged: three.js removed the separate PCFSoftShadowMap.
     renderer.shadowMap.type = THREE.PCFShadowMap;
