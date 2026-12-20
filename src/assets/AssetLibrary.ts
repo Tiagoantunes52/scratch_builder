@@ -79,6 +79,8 @@ export type ProgressFn = (done: number, total: number, label: string) => void;
 const COLOR_TEXTURES = /_color$/;
 /** Asset materials that are foliage, so sunlight shines through them. */
 const LEAF_MATERIALS = /crown|leaves|fronds|fern|anthurium|grass/i;
+/** Those with small leaves, lit by their place in the crown (see `crown` in scripts/build-assets.mjs). */
+const CROWN_MATERIALS = /leaves/i;
 
 /**
  * Copy a geometry with plain float attributes. Compressed (quantized) glTF
@@ -93,7 +95,8 @@ function toFloat32(src: THREE.BufferGeometry): THREE.BufferGeometry {
     for (let i = 0; i < a.count; i++) {
       for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c);
     }
-    geo.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+    // Written by scripts/crown-shade.mjs.
+    geo.setAttribute(name === '_shade' ? 'aShade' : name, new THREE.BufferAttribute(out, a.itemSize));
   }
   if (src.index) geo.setIndex(src.index.clone());
   return geo;
@@ -277,7 +280,7 @@ export class AssetLibrary {
     const key = `${source.uuid}|${sway}`;
     let mat = this.materialCache.get(key);
     if (!mat) {
-      mat = applyPropShader(source.clone(), sway, LEAF_MATERIALS.test(source.name));
+      mat = applyPropShader(source.clone(), sway, LEAF_MATERIALS.test(source.name), CROWN_MATERIALS.test(source.name));
       mat.side = THREE.DoubleSide;
       this.materialCache.set(key, mat);
     }

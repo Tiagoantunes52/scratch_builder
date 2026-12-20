@@ -32,9 +32,9 @@ CC BY assets: commercial use is fine, as long as the game credits each one (titl
 author), names the licence, and says how it was changed. The game does this on its
 Credits page. Changes made here:
 
-- Coconut Palm (Cocos nucifera) by Peak and Tower: Crown and stem merged, simplified into two levels of detail, textures resized and recompressed.
-- Low Poly Tree Scene Free by Nicholas 3D: Grass tufts, two trees and the ground texture taken out of the scene; textures resized and recompressed.
-- Cordyline indivisa by Katerina Bondarenko: Converted from FBX, simplified into two levels of detail, textures resized and recompressed.
-- Plant Series – Palm Tree by Luigi Maria di Silvestre (UPWARD / Spazio Silvestre): Converted from FBX, trunk simplified and given a different bark texture, textures recompressed.
+- Coconut Palm (Cocos nucifera) by Peak and Tower: Crown and stem merged, simplified into two levels of detail, leaf normals adjusted, textures resized and recompressed.
+- Low Poly Tree Scene Free by Nicholas 3D: Grass tufts, two trees and the ground texture taken out of the scene; leaf normals adjusted, textures resized and recompressed.
+- Cordyline indivisa by Katerina Bondarenko: Converted from FBX, simplified into two levels of detail, leaf normals adjusted, textures resized and recompressed.
+- Plant Series – Palm Tree by Luigi Maria di Silvestre (UPWARD / Spazio Silvestre): Converted from FBX, trunk simplified and given a different bark texture, leaf normals adjusted, textures recompressed.
 
 All files here were optimised for the web by `scripts/build-assets.mjs`.
